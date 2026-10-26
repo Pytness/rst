@@ -2,6 +2,7 @@ use std::ffi::CStr;
 use std::ptr::null_mut;
 
 use crate::colors::{Color, ColorRegistry};
+use crate::config;
 use crate::config::{DEFAULTBG, VTIDEN};
 use crate::csiesc::{CSIEscape, STR_TERM_BEL, STR_TERM_ST};
 use crate::stresc::StrEscape;
@@ -9,7 +10,6 @@ use crate::term_state::{CMDFD, CursorMovement, IOFD, PID, SU, TermMode, TermStat
 pub use crate::term_state::{IS_TRUECOL, TWRITE_ABORTED};
 use crate::utils::{is_control, is_control_c1, utf8decode};
 use crate::win::{TermWindow, WinMode};
-use crate::{BETWEEN, config};
 use bitflags::bitflags;
 use signal_hook::consts::SIGCHLD;
 use signal_hook::iterator::Signals;
@@ -436,7 +436,7 @@ impl Term {
 
                 let len = self.csiescseq.len;
 
-                if BETWEEN!(u as u8, 0x40, 0x7E) || len >= self.csiescseq.buf.len() - 1 {
+                if matches!(u as u8, 0x40..=0x7E) || len >= self.csiescseq.buf.len() - 1 {
                     self.esc = EscapeState::empty();
                     self.csiparse();
                     self.csihandle();
@@ -454,7 +454,7 @@ impl Term {
 
                 let len = self.csiescseq.len;
 
-                if BETWEEN!(u as u8, 0x40, 0x7E) || len >= self.csiescseq.buf.len() - 1 {
+                if matches!(u as u8, 0x40..=0x7E) || len >= self.csiescseq.buf.len() - 1 {
                     // Only the intro is CSI-shaped; drop ESC_DCS so the payload goes to the
                     // ESC_STR consumer at the top of tputc instead of being re-parsed as an intro.
                     self.esc.remove(EscapeState::ESC_DCS);

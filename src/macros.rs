@@ -1,11 +1,4 @@
 #[macro_export]
-macro_rules! BETWEEN {
-    ($x:expr, $a:expr, $b:expr) => {
-        ($x >= $a && $x <= $b)
-    };
-}
-
-#[macro_export]
 macro_rules! time_this {
     ($name:expr, $block:block) => {{
         let start = std::time::Instant::now();

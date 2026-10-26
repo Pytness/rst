@@ -1,11 +1,9 @@
-use crate::BETWEEN;
-
 pub fn is_control_c0(c: char) -> bool {
-    BETWEEN!(c, '\0', '\u{1F}') || c == '\u{7F}'
+    matches!(c, '\0'..='\u{1F}' | '\u{7F}')
 }
 
 pub fn is_control_c1(c: char) -> bool {
-    BETWEEN!(c, '\u{80}', '\u{9F}')
+    matches!(c, '\u{80}'..='\u{9F}')
 }
 
 pub fn is_control(c: char) -> bool {

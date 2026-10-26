@@ -1,4 +1,5 @@
 use ahash::RandomState;
+use bytemuck::{Pod, Zeroable};
 use std::collections::HashMap;
 use std::mem::{offset_of, size_of};
 use std::rc::Rc;
@@ -23,7 +24,7 @@ static FT_LIB: LazyLock<Library> =
     LazyLock::new(|| Library::init().expect("failed to initialize FreeType library"));
 
 #[repr(C)]
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Pod, Zeroable)]
 struct Vertex {
     pos: [f32; 2],
     uv: [f32; 2],
@@ -38,9 +39,6 @@ const ATLAS_SIZE: i32 = 2048;
 /// Gap left between packed glyphs to avoid bilinear filtering sampling
 /// texels from a neighbouring glyph at the edge of its UV rect.
 const ATLAS_PADDING: i32 = 1;
-
-unsafe impl bytemuck::Pod for Vertex {}
-unsafe impl bytemuck::Zeroable for Vertex {}
 
 #[derive(Clone, Copy)]
 pub struct FontSize {

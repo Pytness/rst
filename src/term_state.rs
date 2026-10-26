@@ -1,6 +1,5 @@
 use bitflags::bitflags;
 
-use crate::BETWEEN;
 use crate::boxdraw::boxdraw::isboxdraw;
 use crate::config;
 use crate::glyph::{Glyph, GlyphAttribute};
@@ -430,11 +429,12 @@ impl TermState {
             return;
         }
 
-        if BETWEEN!(sel.nb.y as usize, orig, self.bot)
-            != BETWEEN!(sel.ne.y as usize, orig, self.bot)
-        {
+        let valid_b_range = (orig..=self.bot).contains(&(sel.nb.y as usize));
+        let valid_e_range = (orig..=self.bot).contains(&(sel.ne.y as usize));
+
+        if valid_b_range != valid_e_range {
             self.selclear();
-        } else if BETWEEN!(sel.nb.y as usize, orig, self.bot) {
+        } else if valid_b_range {
             sel.ob.y += n;
             sel.oe.y += n;
 
@@ -502,7 +502,7 @@ impl TermState {
 
         // The table is proudly stolen from rxvt (and from st)
 
-        let u = if self.trantbl[self.charset] == Charset::Graphic0 && BETWEEN!(u, 'A', '~') {
+        let u = if self.trantbl[self.charset] == Charset::Graphic0 && matches!(u, 'A'..='~') {
             let mut buffer = [0u8; 4];
             let v = VT100_0[(u as usize) - 0x41];
             v.encode_utf8(&mut buffer);
@@ -877,6 +877,8 @@ impl TermState {
 
     pub fn selected(&self, x: usize, y: usize) -> bool {
         let sel = &self.sel;
+        let y_inside = (sel.nb.y..=sel.ne.y).contains(&(y as isize));
+        let x_inside = (sel.nb.x..=sel.ne.x).contains(&(x as isize));
 
         // sel.ob.x == -1 => SelectionMode::SEL_REMOVED
         if matches!(sel.mode, SelectionMode::Empty | SelectionMode::Removed) || sel.ob.x == -1 {
@@ -888,11 +890,10 @@ impl TermState {
         }
 
         if sel.type_ == SelectionType::Rectangular {
-            return BETWEEN!(y as isize, sel.nb.y, sel.ne.y)
-                && BETWEEN!(x as isize, sel.nb.x, sel.ne.x);
+            return y_inside && x_inside;
         }
 
-        return BETWEEN!(y as isize, sel.nb.y, sel.ne.y)
+        return y_inside
             && (y as isize != sel.nb.y || x as isize >= sel.nb.x)
             && (y as isize != sel.ne.y || x as isize <= sel.ne.x);
     }
@@ -1070,7 +1071,7 @@ impl TermState {
     }
 
     pub fn tinsertblankline(&mut self, n: usize) {
-        if BETWEEN!(self.c.y, self.top, self.bot) {
+        if (self.top..=self.bot).contains(&self.c.y) {
             self.tscrolldown(self.c.y, n);
         }
     }
@@ -1369,7 +1370,7 @@ impl TermState {
                         i += 1;
                         let idx = attr[i] as u32;
 
-                        if BETWEEN!(idx, 1, 5) {
+                        if matches!(idx, 1..=5) {
                             let g = &mut self.c.attr;
 
                             tsetdecorstyle(g, idx);
@@ -1496,13 +1497,13 @@ impl TermState {
                 // 30-37 / 40-47: foreground / background color 0-7.
                 // 90-97 / 100-107: bright foreground / background color 8-15.
                 _ => {
-                    if BETWEEN!(a, 30, 37) {
+                    if matches!(a, 30..=37) {
                         self.c.attr.fg = a - 30;
-                    } else if BETWEEN!(a, 40, 47) {
+                    } else if matches!(a, 40..=47) {
                         self.c.attr.bg = a - 40;
-                    } else if BETWEEN!(a, 90, 97) {
+                    } else if matches!(a, 90..=97) {
                         self.c.attr.fg = a - 90 + 8;
-                    } else if BETWEEN!(a, 100, 107) {
+                    } else if matches!(a, 100..=107) {
                         self.c.attr.bg = a - 100 + 8;
                     } else {
                         eprintln!("erresc(default): gfx attr {} unkwnon", a);
@@ -1542,7 +1543,7 @@ impl TermState {
     }
 
     pub fn tdeleteline(&mut self, n: usize) {
-        if BETWEEN!(self.c.y, self.top, self.bot) {
+        if (self.top..=self.bot).contains(&self.c.y) {
             self.tscrollup(self.c.y, n);
         }
     }

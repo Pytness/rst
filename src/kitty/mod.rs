@@ -1,4 +1,3 @@
-use crate::BETWEEN;
 use crate::glyph::Glyph;
 use crate::term_state::TRUECOLOR;
 
@@ -63,7 +62,7 @@ pub fn tdefcolor(attr: &[i32], npar: &mut usize) -> i32 {
             5 => {
                 *npar += 2;
 
-                if !BETWEEN!(attr[*npar], 0, 255) {
+                if !matches!(attr[*npar], 0..=255) {
                     eprintln!("erresc: bad fgcolor ({})", attr[*npar]);
                 } else {
                     idx = attr[*npar];

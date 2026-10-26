@@ -1,3 +1,4 @@
+use bytemuck::{Pod, Zeroable};
 use std::mem::{offset_of, size_of};
 use std::rc::Rc;
 
@@ -6,16 +7,13 @@ use glow::HasContext;
 use crate::macros::macs::include_shader;
 
 #[repr(C)]
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Pod, Zeroable)]
 struct Vertex {
     pos: [f32; 2],
     local: [f32; 2],
     color: [f32; 4],
     code: u32,
 }
-
-unsafe impl bytemuck::Pod for Vertex {}
-unsafe impl bytemuck::Zeroable for Vertex {}
 
 /// A box drawing cell, in window pixels with a top-left origin.
 pub struct BoxCell {

@@ -14,14 +14,6 @@ pub const STR_ARG_SIZ: usize = ESC_ARG_SIZ;
 pub const STR_TERM_ST: &[u8] = b"\x1b\\\0";
 pub const STR_TERM_BEL: &[u8] = b"\x07\0";
 
-macro_rules! DEFAULT {
-    ($src:expr, $value:expr) => {
-        if $src == 0 {
-            $src = $value;
-        }
-    };
-}
-
 #[derive(Debug)]
 pub struct CSIEscape {
     pub buf: [u8; ESC_BUF_SIZ], // raw string
@@ -50,6 +42,12 @@ impl Default for CSIEscape {
 }
 
 impl CSIEscape {
+    pub fn arg_or(&mut self, index: usize, default: i32) -> i32 {
+        let value = self.arg[index];
+
+        if value <= 0 { default } else { value }
+    }
+
     pub fn parse(&mut self) {
         self.narg = 0;
 
@@ -95,15 +93,15 @@ impl CSIEscape {
             // ICH -- Insert Characters: CSI Ps @
             // - Ps: blank characters to insert at the cursor, shifting the rest of the line right. Default 1.
             b'@' => {
-                DEFAULT!(self.arg[0], 1);
-                state.tinsertblank(self.arg[0] as usize);
+                let n = self.arg_or(0, 1) as usize;
+                state.tinsertblank(n);
             }
 
             // CUU -- Cursor Up: CSI Ps A
             // - Ps: rows to move up. Default 1.
             b'A' => {
-                DEFAULT!(self.arg[0], 1);
-                state.tmoveto(state.c.x, state.c.y.saturating_sub(self.arg[0] as usize));
+                let n = self.arg_or(0, 1) as usize;
+                state.tmoveto(state.c.x, state.c.y.saturating_sub(n));
             }
 
             // CUD -- Cursor Down: CSI Ps B
@@ -112,9 +110,8 @@ impl CSIEscape {
             b'B' | // CUD
             b'e'   // VPR
             => {
-                DEFAULT!(self.arg[0], 1);
-                let y = state.c.y + self.arg[0].max(0) as usize;
-                state.tmoveto(state.c.x, y);
+                let n = self.arg_or(0, 1) as usize;
+                state.tmoveto(state.c.x, state.c.y + n);
             }
 
             // MC -- Media Copy: CSI Ps i
@@ -161,31 +158,29 @@ impl CSIEscape {
             b'C' | // CUF
             b'a'  // HPR
             => {
-                DEFAULT!(self.arg[0], 1);
-                let x = state.c.x + self.arg[0].max(0) as usize;
-                state.tmoveto(x, state.c.y);
+                let n = self.arg_or(0, 1) as usize;
+                state.tmoveto(state.c.x + n, state.c.y);
             }
 
             // CUB -- Cursor Backward: CSI Ps D
             // - Ps: columns to move left. Default 1.
             b'D' => {
-                DEFAULT!(self.arg[0], 1);
-                state.tmoveto(state.c.x.saturating_sub(self.arg[0] as usize), state.c.y);
+                let n = self.arg_or(0, 1) as usize;
+                state.tmoveto(state.c.x.saturating_sub(n), state.c.y);
             }
 
             // CNL -- Cursor Next Line: CSI Ps E
             // - Ps: rows to move down, then go to the first column. Default 1.
             b'E' => {
-                DEFAULT!(self.arg[0], 1);
-                let y = state.c.y + self.arg[0].max(0) as usize;
-                state.tmoveto(0, y);
+                let n = self.arg_or(0, 1) as usize;
+                state.tmoveto(0, state.c.y + n);
             }
 
             // CPL -- Cursor Preceding Line: CSI Ps F
             // - Ps: rows to move up, then go to the first column. Default 1.
             b'F' => {
-                DEFAULT!(self.arg[0], 1);
-                state.tmoveto(0, state.c.y - self.arg[0] as usize);
+                let n = self.arg_or(0, 1) as usize;
+                state.tmoveto(0, state.c.y.saturating_sub(n));
             }
 
             // TBC -- Tab Clear: CSI Ps g
@@ -206,8 +201,8 @@ impl CSIEscape {
             b'G' | // CHA
             b'`'   // HPA
             => {
-                DEFAULT!(self.arg[0], 1);
-                state.tmoveto(self.arg[0] as usize - 1, state.c.y);
+                let n = self.arg_or(0, 1) as usize;
+                state.tmoveto(n - 1, state.c.y);
             }
 
             // CUP -- Cursor Position: CSI Ps ; Ps H
@@ -217,16 +212,17 @@ impl CSIEscape {
             b'H' | // CUP
             b'f'   // HVP
             => {
-                DEFAULT!(self.arg[0], 1);
-                DEFAULT!(self.arg[1], 1);
-                state.tmoveato(self.arg[1] as usize - 1, self.arg[0] as usize - 1);
+                let y = self.arg_or(0, 1) as usize;
+                let x = self.arg_or(1, 1) as usize;
+
+                state.tmoveato(x - 1, y - 1);
             }
 
             // CHT -- Cursor Forward Tabulation: CSI Ps I
             // - Ps: tab stops to move forward. Default 1.
             b'I' => {
-                DEFAULT!(self.arg[0], 1);
-                state.tputtab(self.arg[0] as isize);
+                let n = self.arg_or(0, 1) as isize;
+                state.tputtab(n);
             }
 
             // ED -- Erase in Display: CSI Ps J
@@ -328,22 +324,22 @@ impl CSIEscape {
                     return;
                 }
 
-                DEFAULT!(self.arg[0], 1);
-                state.tscrollup(state.top, self.arg[0] as usize);
+                let n = self.arg_or(0, 1) as usize;
+                state.tscrollup(state.top, n);
             }
 
             // SD -- Scroll Down: CSI Ps T
             // - Ps: lines to scroll down inside the scroll region. Default 1.
             b'T' => {
-                DEFAULT!(self.arg[0], 1);
-                state.tscrolldown(state.top, self.arg[0] as usize);
+                let n = self.arg_or(0, 1) as usize;
+                state.tscrolldown(state.top, n);
             }
 
             // IL -- Insert Lines: CSI Ps L
             // - Ps: blank lines to insert at the cursor row, inside the scroll region. Default 1.
             b'L' => {
-                DEFAULT!(self.arg[0], 1);
-                state.tinsertblankline(self.arg[0] as usize);
+                let n = self.arg_or(0, 1) as usize;
+                state.tinsertblankline(n);
             }
 
             // RM -- Reset Mode: CSI Pm l
@@ -356,37 +352,36 @@ impl CSIEscape {
             // DL -- Delete Lines: CSI Ps M
             // - Ps: lines to delete at the cursor row, inside the scroll region. Default 1.
             b'M' => {
-                DEFAULT!(self.arg[0], 1);
-                state.tdeleteline(self.arg[0] as usize);
+                let n = self.arg_or(0, 1) as usize;
+                state.tdeleteline(n);
             }
 
             // ECH -- Erase Characters: CSI Ps X
             // - Ps: characters to erase from the cursor, without shifting the line. Default 1.
             b'X' => {
-                DEFAULT!(self.arg[0], 1);
-                let n = (self.arg[0] - 1).max(0) as usize;
+                let n = self.arg_or(0, 1) as usize - 1;
                 state.tclearregion(state.c.x, state.c.y, state.c.x + n, state.c.y);
             }
 
             // DCH -- Delete Characters: CSI Ps P
             // - Ps: characters to delete at the cursor, shifting the rest of the line left. Default 1.
             b'P' => {
-                DEFAULT!(self.arg[0], 1);
-                state.tdeletechar(self.arg[0] as usize);
+                let n = self.arg_or(0, 1) as usize;
+                state.tdeletechar(n);
             }
 
             // CBT -- Cursor Backward Tabulation: CSI Ps Z
             // - Ps: tab stops to move back. Default 1.
             b'Z' => {
-                DEFAULT!(self.arg[0], 1);
-                state.tputtab(-self.arg[0] as isize);
+                let n = self.arg_or(0, 1) as isize;
+                state.tputtab(-n);
             }
 
             // VPA -- Line Position Absolute: CSI Ps d
             // - Ps: 1-based row. Default 1.
             b'd' => {
-                DEFAULT!(self.arg[0], 1);
-                state.tmoveto(state.c.x, self.arg[0] as usize - 1);
+                let n = self.arg_or(0, 1) as usize;
+                state.tmoveto(state.c.x, n - 1);
             }
 
             // SM -- Set Mode: CSI Pm h
@@ -429,9 +424,10 @@ impl CSIEscape {
                 if self.private {
                     unknown();
                 } else {
-                    DEFAULT!(self.arg[0], 1);
-                    DEFAULT!(self.arg[1], state.row as i32);
-                    state.tsetscroll(self.arg[0] as usize - 1, self.arg[1] as usize - 1);
+                    let y = self.arg_or(0, 1) as usize;
+                    let x = self.arg_or(1, state.row as i32) as usize;
+
+                    state.tsetscroll(x - 1, y - 1);
                     state.tmoveato(0, 0);
                 }
             }
@@ -629,8 +625,7 @@ mod tests {
     #[test]
     fn parse_final_byte_only_defaults_arg_to_zero() {
         // e.g. bare "\x1b[A" (CUU with no explicit count): parse() itself
-        // leaves the arg at 0; the DEFAULT! macro applies the real default
-        // of 1 later, in handle().
+        // leaves the arg at 0; the default value of 1 is applied later, in handle().
         let mut c = seq(b"A");
         c.parse();
         assert_eq!(c.narg, 1);

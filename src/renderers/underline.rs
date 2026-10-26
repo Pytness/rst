@@ -1,6 +1,7 @@
 use std::mem::{offset_of, size_of};
 use std::rc::Rc;
 
+use bytemuck::{Pod, Zeroable};
 use glow::HasContext;
 
 use crate::config;
@@ -8,14 +9,11 @@ use crate::glyph::UnderlineStyle;
 use crate::macros::macs::include_shader;
 
 #[repr(C)]
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Pod, Zeroable)]
 struct Vertex {
     pos: [f32; 2],
     local: [f32; 2],
 }
-
-unsafe impl bytemuck::Pod for Vertex {}
-unsafe impl bytemuck::Zeroable for Vertex {}
 
 /// Pixel metrics mirroring st's `xdrawglyphfontspecs`.
 #[derive(Clone, Copy)]

@@ -1,6 +1,6 @@
+use crate::config;
 use crate::config::DEFAULTBG;
 use crate::terminal::IS_TRUECOL;
-use crate::{BETWEEN, config};
 
 pub const COLORS: [u32; 512] = {
     let mut arr = [0; 512];
@@ -162,7 +162,7 @@ impl ColorRegistry {
         const XTERM_SIZE: usize = 6 * 6 * 6 + 16;
 
         if name.is_none() {
-            if BETWEEN!(i, 16, 255) {
+            if matches!(i, 16..=255) {
                 // 256 color
                 if i < XTERM_SIZE as usize {
                     // same colors as xterm

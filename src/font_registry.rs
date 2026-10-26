@@ -126,6 +126,16 @@ pub struct FontRegistry {
     fallback_sets: RefCell<HashMap<FallbackKey, *mut FcFontSet>>,
 }
 
+impl Drop for FontRegistry {
+    fn drop(&mut self) {
+        for set in self.fallback_sets.borrow().values() {
+            unsafe {
+                (LIB.FcFontSetDestroy)(*set);
+            }
+        }
+    }
+}
+
 pub struct FontFace {
     bytes: ManuallyDrop<&'static [u8]>,
     pub ft_face: Face,
