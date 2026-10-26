@@ -20,9 +20,9 @@ pub fn tsetdecorstyle(g: &mut Glyph, style: u32) {
     g.decoration = (g.decoration & !(0x7 << 25)) | ((style & 0x7) << 25);
 }
 
-pub fn tdefcolor(attr: &[i32], npar: &mut usize) -> i32 {
+pub fn tdefcolor(attr: &[i32], npar: &mut usize) -> Option<u32> {
     let l = attr.len();
-    let mut idx = -1;
+    let mut idx = None;
     let r;
     let g;
     let b;
@@ -51,7 +51,7 @@ pub fn tdefcolor(attr: &[i32], npar: &mut usize) -> i32 {
                 if !valid_color {
                     eprintln!("erresc: invalid rgb color ({}, {}, {})", r, g, b);
                 } else {
-                    idx = TRUECOLOR(r as u8, g as u8, b as u8) as i32;
+                    idx = Some(TRUECOLOR(r as u8, g as u8, b as u8));
                 }
             }
 
@@ -62,10 +62,9 @@ pub fn tdefcolor(attr: &[i32], npar: &mut usize) -> i32 {
             5 => {
                 *npar += 2;
 
-                if !matches!(attr[*npar], 0..=255) {
-                    eprintln!("erresc: bad fgcolor ({})", attr[*npar]);
-                } else {
-                    idx = attr[*npar];
+                match u8::try_from(attr[*npar]) {
+                    Ok(i) => idx = Some(i as u32),
+                    Err(_) => eprintln!("erresc: bad fgcolor ({})", attr[*npar]),
                 }
             }
 

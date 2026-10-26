@@ -1452,10 +1452,8 @@ impl TermState {
                 // - 38 ; 5 ; Ps or 38 : 5 : Ps: indexed color 0-255.
                 // - 38 ; 2 ; Pr ; Pg ; Pb or 38 : 2 : Pi : Pr : Pg : Pb: direct RGB (Pi = colorspace id).
                 38 => {
-                    let idx = tdefcolor(&attr, &mut i);
-
-                    if idx >= 0 {
-                        self.c.attr.fg = idx as u32;
+                    if let Some(idx) = tdefcolor(&attr, &mut i) {
+                        self.c.attr.fg = idx;
                     }
                 }
 
@@ -1466,10 +1464,8 @@ impl TermState {
 
                 // 48 -- Set background color, same parameters as 38
                 48 => {
-                    let idx = tdefcolor(&attr, &mut i);
-
-                    if idx >= 0 {
-                        self.c.attr.bg = idx as u32;
+                    if let Some(idx) = tdefcolor(&attr, &mut i) {
+                        self.c.attr.bg = idx;
                     }
                 }
 
@@ -1480,11 +1476,8 @@ impl TermState {
 
                 // 58 -- Set underline color, same parameters as 38
                 58 => {
-                    let idx = tdefcolor(&attr, &mut i);
-
-                    if idx >= 0 {
-                        let g = &mut self.c.attr;
-                        tsetdecorcolor(g, idx as u32);
+                    if let Some(idx) = tdefcolor(&attr, &mut i) {
+                        tsetdecorcolor(&mut self.c.attr, idx);
                     }
                 }
 
