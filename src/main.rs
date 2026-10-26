@@ -65,8 +65,9 @@ fn main() {
     // calling process::exit below (which skips destructors) or returning.
     drop(app);
 
-    let child_exit_code = terminal::CHILD_EXIT_CODE.load(std::sync::atomic::Ordering::SeqCst);
-    if child_exit_code > 0 {
-        std::process::exit(child_exit_code);
+    if let Some(code) = terminal::child_exit_code()
+        && code > 0
+    {
+        std::process::exit(code);
     }
 }

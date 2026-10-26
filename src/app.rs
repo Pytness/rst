@@ -953,7 +953,7 @@ impl<'a> ApplicationHandler for App<'a> {
     }
 
     fn new_events(&mut self, event_loop: &ActiveEventLoop, _cause: winit::event::StartCause) {
-        if crate::terminal::CHILD_EXIT_CODE.load(std::sync::atomic::Ordering::SeqCst) != -1 {
+        if crate::terminal::child_exit_code().is_some() {
             // The SIGCHLD watcher thread noticed the shell died; ask winit to
             // stop the loop on the main thread instead of calling
             // process::exit from that background thread (see CHILD_EXIT_CODE

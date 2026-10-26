@@ -951,7 +951,7 @@ impl Term {
                     // exit()/_exit() here on the main thread mid-frame; let
                     // the event loop unwind normally so App's GL/EGL Drop
                     // runs before the process actually exits.
-                    CHILD_EXIT_CODE.store(0, std::sync::atomic::Ordering::SeqCst);
+                    set_child_exit_code(0);
                     return 0;
                 }
 
@@ -1069,7 +1069,7 @@ impl Term {
 }
 
 /// Set by the SIGCHLD-watcher thread once the tracked child has exited, to
-/// the process exit code the main thread should shut down with. `-1` means
+/// the process exit code the main thread should shut down with. `None` means
 /// "child still running".
 ///
 /// The watcher thread must NOT call `std::process::exit`/`_exit` itself:
@@ -1080,7 +1080,15 @@ impl Term {
 /// both deep in `libnvidia-eglcore.so` at the same time). Only the main
 /// thread may tear down the GL context, so it alone is allowed to exit the
 /// process; this flag is how the watcher thread asks it to.
-pub static CHILD_EXIT_CODE: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(-1);
+static CHILD_EXIT_CODE: std::sync::Mutex<Option<i32>> = std::sync::Mutex::new(None);
+
+pub fn child_exit_code() -> Option<i32> {
+    *CHILD_EXIT_CODE.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn set_child_exit_code(code: i32) {
+    *CHILD_EXIT_CODE.lock().unwrap_or_else(|e| e.into_inner()) = Some(code);
+}
 
 /// Reaps the child shell in the background and mirrors st's `sigchld()`:
 /// terminate with the child's exit status (or the signal that killed it)
@@ -1103,12 +1111,12 @@ fn install_sigchld_handler() {
                     if p == PID {
                         if libc::WIFEXITED(stat) && libc::WEXITSTATUS(stat) != 0 {
                             eprintln!("child exited with status {}", libc::WEXITSTATUS(stat));
-                            CHILD_EXIT_CODE.store(1, std::sync::atomic::Ordering::SeqCst);
+                            set_child_exit_code(1);
                         } else if libc::WIFSIGNALED(stat) {
                             eprintln!("child terminated due to signal {}", libc::WTERMSIG(stat));
-                            CHILD_EXIT_CODE.store(1, std::sync::atomic::Ordering::SeqCst);
+                            set_child_exit_code(1);
                         } else {
-                            CHILD_EXIT_CODE.store(0, std::sync::atomic::Ordering::SeqCst);
+                            set_child_exit_code(0);
                         }
 
                         return;
