@@ -166,8 +166,8 @@ pub enum Charset {
 
 #[derive(Default, Debug, Clone, Copy)]
 pub struct Vec2 {
-    pub x: isize,
-    pub y: isize,
+    pub x: usize,
+    pub y: usize,
 }
 
 #[derive(Default, Debug, Clone, Copy, PartialEq, Eq)]
@@ -186,32 +186,24 @@ pub enum SelectionType {
     Rectangular = 2,
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Default, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SelectionSnap {
+    #[default]
+    None,
+    Word,
+    Line,
+}
+
+#[derive(Default, Debug, Clone, Copy)]
 pub struct Selection {
     pub mode: SelectionMode,
     pub type_: SelectionType,
-    pub snap: i32,
-    pub nb: Vec2, // normalized beginning
-    pub ne: Vec2, // normalized end
-    pub ob: Vec2, // original beginning
-    pub oe: Vec2, // original end
+    pub snap: SelectionSnap,
+    pub nb: Vec2,         // normalized beginning
+    pub ne: Vec2,         // normalized end
+    pub ob: Option<Vec2>, // original beginning, None until a selection starts
+    pub oe: Vec2,         // original end
     pub alt: bool,
-}
-
-impl Default for Selection {
-    // Mirrors st's selinit: a zeroed origin would mark cell (0, 0) as selected.
-    fn default() -> Self {
-        Self {
-            mode: SelectionMode::Idle,
-            type_: SelectionType::default(),
-            snap: 0,
-            nb: Vec2::default(),
-            ne: Vec2::default(),
-            ob: Vec2 { x: -1, y: 0 },
-            oe: Vec2::default(),
-            alt: false,
-        }
-    }
 }
 
 #[derive(Default, Debug, Clone, Copy)]
@@ -429,23 +421,26 @@ impl TermState {
             return;
         }
 
-        let valid_b_range = (orig..=self.bot).contains(&(sel.nb.y as usize));
-        let valid_e_range = (orig..=self.bot).contains(&(sel.ne.y as usize));
+        let Some(ob) = sel.ob else {
+            return;
+        };
+
+        let valid_b_range = (orig..=self.bot).contains(&sel.nb.y);
+        let valid_e_range = (orig..=self.bot).contains(&sel.ne.y);
 
         if valid_b_range != valid_e_range {
             self.selclear();
         } else if valid_b_range {
-            sel.ob.y += n;
-            sel.oe.y += n;
+            let region = self.top..=self.bot;
+            let shift = |y: usize| y.checked_add_signed(n).filter(|y| region.contains(y));
 
-            if sel.ob.y < self.top as isize
-                || sel.ob.y > self.bot as isize
-                || sel.oe.y < self.top as isize
-                || sel.oe.y > self.bot as isize
-            {
-                self.selclear();
-            } else {
-                self.selnormalize();
+            match (shift(ob.y), shift(sel.oe.y)) {
+                (Some(ob_y), Some(oe_y)) => {
+                    sel.ob = Some(Vec2 { y: ob_y, ..ob });
+                    sel.oe.y = oe_y;
+                    self.selnormalize();
+                }
+                _ => self.selclear(),
             }
         }
     }
@@ -797,30 +792,25 @@ impl TermState {
         }
 
         self.selremove();
-        self.tsetdirt(self.sel.nb.y as usize, self.sel.ne.y as usize);
+        self.tsetdirt(self.sel.nb.y, self.sel.ne.y);
     }
 
     fn selnormalize(&mut self) {
         let sel = &mut self.sel;
 
-        if sel.type_ == SelectionType::Regular && sel.ob.y != sel.oe.y {
-            sel.nb.x = if sel.ob.y < sel.oe.y {
-                sel.ob.x
-            } else {
-                sel.oe.x
-            };
+        let Some(ob) = sel.ob else {
+            return;
+        };
 
-            sel.ne.x = if sel.ob.y < sel.oe.y {
-                sel.oe.x
-            } else {
-                sel.ob.x
-            };
+        if sel.type_ == SelectionType::Regular && ob.y != sel.oe.y {
+            sel.nb.x = if ob.y < sel.oe.y { ob.x } else { sel.oe.x };
+            sel.ne.x = if ob.y < sel.oe.y { sel.oe.x } else { ob.x };
         } else {
-            sel.nb.x = sel.ob.x.min(sel.oe.x);
-            sel.ne.x = sel.ob.x.max(sel.oe.x);
+            sel.nb.x = ob.x.min(sel.oe.x);
+            sel.ne.x = ob.x.max(sel.oe.x);
         }
-        sel.nb.y = sel.ob.y.min(sel.oe.y);
-        sel.ne.y = sel.ob.y.max(sel.oe.y);
+        sel.nb.y = ob.y.min(sel.oe.y);
+        sel.ne.y = ob.y.max(sel.oe.y);
 
         // selsnap(&sel.nb.x, &sel.nb.y, -1);
         // selsnap(&sel.ne.x, &sel.ne.y, +1);
@@ -832,8 +822,8 @@ impl TermState {
 
         let sel = &self.sel;
 
-        let i = self.tlinelen(sel.nb.y as usize) as isize;
-        let ne_len = self.tlinelen(sel.ne.y as usize) as isize;
+        let i = self.tlinelen(sel.nb.y);
+        let ne_len = self.tlinelen(sel.ne.y);
 
         let sel = &mut self.sel;
 
@@ -842,7 +832,7 @@ impl TermState {
         }
 
         if ne_len <= sel.ne.x {
-            sel.ne.x = (self.col - 1) as isize;
+            sel.ne.x = self.col - 1;
         }
     }
 
@@ -877,11 +867,10 @@ impl TermState {
 
     pub fn selected(&self, x: usize, y: usize) -> bool {
         let sel = &self.sel;
-        let y_inside = (sel.nb.y..=sel.ne.y).contains(&(y as isize));
-        let x_inside = (sel.nb.x..=sel.ne.x).contains(&(x as isize));
+        let y_inside = (sel.nb.y..=sel.ne.y).contains(&y);
+        let x_inside = (sel.nb.x..=sel.ne.x).contains(&x);
 
-        // sel.ob.x == -1 => SelectionMode::SEL_REMOVED
-        if matches!(sel.mode, SelectionMode::Empty | SelectionMode::Removed) || sel.ob.x == -1 {
+        if matches!(sel.mode, SelectionMode::Empty | SelectionMode::Removed) || sel.ob.is_none() {
             return false;
         }
 
@@ -894,8 +883,8 @@ impl TermState {
         }
 
         return y_inside
-            && (y as isize != sel.nb.y || x as isize >= sel.nb.x)
-            && (y as isize != sel.ne.y || x as isize <= sel.ne.x);
+            && (y != sel.nb.y || x >= sel.nb.x)
+            && (y != sel.ne.y || x <= sel.ne.x);
     }
 
     pub fn tdeleteimages(&self) {
