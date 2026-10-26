@@ -1509,30 +1509,33 @@ impl TermState {
         }
     }
 
-    pub fn tputtab(&mut self, count: isize) {
+    pub fn tputtab_forward(&mut self, count: usize) {
         let mut x = self.c.x;
 
-        if count > 0 {
-            while x < self.col && count > 0 {
+        while x < self.col && count > 0 {
+            x += 1;
+            while x < self.col && self.tabs[x] == false {
                 x += 1;
-                while x < self.col && self.tabs[x] == false {
-                    x += 1;
-                }
-            }
-        } else if count < 0 {
-            let mut count = count;
-
-            while x > 0 && count < 0 {
-                x -= 1;
-                count += 1;
-
-                while x > 0 && self.tabs[x] == false {
-                    x -= 1;
-                }
             }
         }
 
         self.c.x = x.min(self.col - 1)
+    }
+
+    pub fn tputtab_backward(&mut self, count: usize) {
+        let mut x = self.c.x;
+        let mut count = count;
+
+        while x > 0 && count > 0 {
+            x -= 1;
+            count -= 1;
+
+            while x > 0 && self.tabs[x] == false {
+                x -= 1;
+            }
+        }
+
+        self.c.x = x
     }
 
     pub fn tdeleteline(&mut self, n: usize) {

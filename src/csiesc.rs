@@ -223,8 +223,7 @@ impl CSIEscape {
             // CHT -- Cursor Forward Tabulation: CSI Ps I
             // - Ps: tab stops to move forward. Default 1.
             b'I' => {
-                let n = self.arg_or(0, 1) as isize;
-                state.tputtab(n);
+                state.tputtab_forward(self.arg_or(0, 1));
             }
 
             // ED -- Erase in Display: CSI Ps J
@@ -375,8 +374,7 @@ impl CSIEscape {
             // CBT -- Cursor Backward Tabulation: CSI Ps Z
             // - Ps: tab stops to move back. Default 1.
             b'Z' => {
-                let n = self.arg_or(0, 1) as isize;
-                state.tputtab(-n);
+                state.tputtab_backward(self.arg_or(0, 1));
             }
 
             // VPA -- Line Position Absolute: CSI Ps d

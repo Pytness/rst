@@ -500,7 +500,7 @@ impl Term {
         match u {
             // HT -- Horizontal Tab (0x09)
             // Moves the cursor to the next tab stop, or the last column if there is none.
-            b'\t' => self.state.tputtab(1),
+            b'\t' => self.state.tputtab_forward(1),
 
             // BS -- Backspace (0x08)
             // Moves the cursor one column left. Does not wrap to the previous line.
