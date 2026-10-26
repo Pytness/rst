@@ -129,8 +129,8 @@ impl<'a> TextRenderer<'a> {
         self.px_size = metrics.y_ppem as f32;
 
         self.text_manager = TextManager::new(
-            cell_width.ceil() as i32,
-            cell_height.ceil() as i32,
+            cell_width.ceil() as u32,
+            cell_height.ceil() as u32,
             self.text_manager.window_width,
             self.text_manager.window_height,
             4,
@@ -147,7 +147,7 @@ impl<'a> TextRenderer<'a> {
         font_registry: &'a FontRegistry,
         px_size: f32,
         dpi: u32,
-        size: (i32, i32),
+        size: (u32, u32),
     ) -> Self {
         // BUG:
         // freetype-sys uses an incorrect value for FT_LCD_FILTER_LIGHT (3 instead of 2)
@@ -261,8 +261,8 @@ impl<'a> TextRenderer<'a> {
         };
 
         let text_manager = TextManager::new(
-            font_size_px.width.ceil() as i32,
-            font_size_px.height.ceil() as i32,
+            font_size_px.width.ceil() as u32,
+            font_size_px.height.ceil() as u32,
             size.0,
             size.1,
             4,
@@ -316,14 +316,15 @@ impl<'a> TextRenderer<'a> {
         pos
     }
 
-    pub fn clear_section(&self, x: i32, y: i32, width: i32, height: i32, color: [f32; 4]) {
-        let y = self.text_manager.window_height - y; // Convert from top-left to bottom-left origin
+    pub fn clear_section(&self, x: u32, y: u32, width: u32, height: u32, color: [f32; 4]) {
+        // Convert from top-left to bottom-left origin; cells past the bottom edge go negative
+        let y = self.text_manager.window_height as i32 - y as i32;
 
         unsafe {
             let gl = self.gl.as_ref();
             gl.enable(glow::SCISSOR_TEST);
 
-            gl.scissor(x, y, width, height);
+            gl.scissor(x as i32, y, width as i32, height as i32);
             gl.clear_color(color[0], color[1], color[2], color[3]);
             gl.clear(glow::COLOR_BUFFER_BIT);
             gl.disable(glow::SCISSOR_TEST);
@@ -474,7 +475,13 @@ impl<'a> TextRenderer<'a> {
         }
     }
 
-    pub fn draw_glyphs_bg(&self, term_glyphs: &[TermGlyph], widths: &[usize], row: i32, col: i32) {
+    pub fn draw_glyphs_bg(
+        &self,
+        term_glyphs: &[TermGlyph],
+        widths: &[usize],
+        row: usize,
+        col: usize,
+    ) {
         let mut advance_x = 0;
 
         // println!(
@@ -486,7 +493,7 @@ impl<'a> TextRenderer<'a> {
         // );
         //
         for (term_g, cell_width) in term_glyphs.iter().zip(widths.iter()) {
-            let cell_width = *cell_width as i32;
+            let cell_width = *cell_width;
 
             let cell_box = self.text_manager.get_cell_box(row, col + advance_x);
             let bg_color = [
@@ -499,7 +506,7 @@ impl<'a> TextRenderer<'a> {
             self.clear_section(
                 cell_box.x,
                 cell_box.y,
-                cell_box.width * cell_width,
+                cell_box.width * cell_width as u32,
                 cell_box.height,
                 [bg_color[0], bg_color[1], bg_color[2], bg_color[3]],
             );
@@ -508,7 +515,7 @@ impl<'a> TextRenderer<'a> {
         }
     }
 
-    pub fn draw_glyphs(&mut self, glyphs: &[TermGlyph], row: i32, col: i32, proj: &[f32; 16]) {
+    pub fn draw_glyphs(&mut self, glyphs: &[TermGlyph], row: usize, col: usize, proj: &[f32; 16]) {
         let cell_box = self.text_manager.get_cell_box(row, col);
 
         let mut pen_x: f32 = cell_box.x as f32;
@@ -726,8 +733,8 @@ impl<'a> TextRenderer<'a> {
         kind: DecorationKind,
         glyphs: &[TermGlyph],
         widths: &[usize],
-        row: i32,
-        col: i32,
+        row: usize,
+        col: usize,
         proj: &[f32; 16],
     ) {
         let cell_box = self.text_manager.get_cell_box(row, col);
@@ -763,8 +770,8 @@ impl<'a> TextRenderer<'a> {
         &self,
         glyphs: &[TermGlyph],
         widths: &[usize],
-        row: i32,
-        col: i32,
+        row: usize,
+        col: usize,
         proj: &[f32; 16],
     ) {
         let cell_box = self.text_manager.get_cell_box(row, col);
@@ -797,8 +804,8 @@ impl<'a> TextRenderer<'a> {
 
     pub fn draw_cursor(
         &mut self,
-        row: i32,
-        col: i32,
+        row: usize,
+        col: usize,
         color: [f32; 4],
         cursor_style: CursorStyle,
         thickness: u32,
@@ -807,12 +814,12 @@ impl<'a> TextRenderer<'a> {
 
         match cursor_style {
             CursorStyle::BlinkingUnderline | CursorStyle::SteadyUnderline => {
-                let underline_height = thickness as i32;
-                let y = cell_box.y + cell_box.height - underline_height;
+                let underline_height = thickness;
+                let y = (cell_box.y + cell_box.height).saturating_sub(underline_height);
                 self.clear_section(cell_box.x, y, cell_box.width, underline_height, color);
             }
             CursorStyle::BlinkingBar | CursorStyle::SteadyBar => {
-                let bar_width = thickness as i32;
+                let bar_width = thickness;
                 self.clear_section(cell_box.x, cell_box.y, bar_width, cell_box.height, color);
             }
 

@@ -606,8 +606,8 @@ impl<'a> App<'a> {
                                 .expect("TextRenderer is not initialized")
                                 .draw_glyphs(
                                     &fontspects,
-                                    cy as i32,
-                                    cx as i32,
+                                    cy,
+                                    cx,
                                     &ortho(win.w as f32, win.h as f32),
                                 );
                         });
@@ -626,8 +626,8 @@ impl<'a> App<'a> {
                                 .as_mut()
                                 .expect("TextRenderer is not initialized")
                                 .draw_cursor(
-                                    cy as i32,
-                                    cx as i32,
+                                    cy,
+                                    cx,
                                     drawcol.as_f32_array(),
                                     cursor_style,
                                     2,
@@ -667,7 +667,7 @@ impl<'a> App<'a> {
                 self.text_renderer
                     .as_mut()
                     .expect("TextRenderer is not initialized")
-                    .draw_glyphs(&glyphs, y1 as i32, x1 as i32, &proj);
+                    .draw_glyphs(&glyphs, y1, x1, &proj);
             });
     }
 
@@ -911,8 +911,8 @@ impl<'a> ApplicationHandler for App<'a> {
             // and will not be dropped while the TextRenderer is still in use.
             let font_registry: &'a FontRegistry = &*(&self.font_registry as *const _);
 
-            let width = self.term.state.pixw as i32;
-            let height = self.term.state.pixh as i32;
+            let width = self.term.state.pixw as u32;
+            let height = self.term.state.pixh as u32;
             TextRenderer::<'a>::new(
                 self.gl
                     .as_ref()

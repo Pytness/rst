@@ -14,36 +14,36 @@ pub struct TermGlyph {
 }
 
 pub struct CellPosition {
-    pub x: i32,
-    pub y: i32,
+    pub x: u32,
+    pub y: u32,
 }
 
 pub struct CellBox {
-    pub x: i32,
-    pub y: i32,
-    pub width: i32,
-    pub height: i32,
+    pub x: u32,
+    pub y: u32,
+    pub width: u32,
+    pub height: u32,
 }
 
 pub struct TextManager {
-    pub font_width: i32,
-    pub font_height: i32,
-    pub window_width: i32,
-    pub window_height: i32,
-    pub border_x_px: i32,
-    pub border_y_px: i32,
+    pub font_width: u32,
+    pub font_height: u32,
+    pub window_width: u32,
+    pub window_height: u32,
+    pub border_x_px: u32,
+    pub border_y_px: u32,
 }
 
 impl TextManager {
     pub fn new(
-        font_width: i32,
-        font_height: i32,
-        window_width: i32,
-        window_height: i32,
-        min_border_px: i32,
+        font_width: u32,
+        font_height: u32,
+        window_width: u32,
+        window_height: u32,
+        min_border_px: u32,
     ) -> Self {
-        let cols = (window_width - 2 * min_border_px) / font_width;
-        let rows = (window_height - 2 * min_border_px) / font_height;
+        let cols = window_width.saturating_sub(2 * min_border_px) / font_width.max(1);
+        let rows = window_height.saturating_sub(2 * min_border_px) / font_height.max(1);
 
         let border_y_px = (window_height - (rows * font_height)) / 2;
         let border_x_px = (window_width - (cols * font_width)) / 2;
@@ -58,22 +58,22 @@ impl TextManager {
     }
 
     pub fn set_window_size(&mut self, win: &TermWindow) {
-        self.border_x_px = win.hborderpx as i32;
-        self.border_y_px = win.vborderpx as i32;
-        self.window_width = win.w as i32;
-        self.window_height = win.h as i32;
+        self.border_x_px = win.hborderpx;
+        self.border_y_px = win.vborderpx;
+        self.window_width = win.w;
+        self.window_height = win.h;
     }
 
-    pub fn get_cell_position(&self, row: i32, col: i32) -> CellPosition {
-        let x = col * self.font_width + self.border_x_px;
+    pub fn get_cell_position(&self, row: usize, col: usize) -> CellPosition {
+        let x = col as u32 * self.font_width + self.border_x_px;
         // Add font_height to y to account for rendering starting from the baseline,
         // so we want to position the text such that it fits within the cell.
-        let y = row * self.font_height + self.font_height + self.border_y_px;
+        let y = row as u32 * self.font_height + self.font_height + self.border_y_px;
 
         CellPosition { x, y }
     }
 
-    pub fn get_cell_box(&self, row: i32, col: i32) -> CellBox {
+    pub fn get_cell_box(&self, row: usize, col: usize) -> CellBox {
         let CellPosition { x, y } = self.get_cell_position(row, col);
 
         CellBox {
