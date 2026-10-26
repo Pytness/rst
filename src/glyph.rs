@@ -105,13 +105,13 @@ impl Glyph {
         self.u = char::from_u32(v).unwrap_or('\0');
     }
 
-    pub fn tsetimgdiacriticcount(&mut self, count: i32) {
-        let v = (self.u as u32 & !(0x3 << 27)) | (((count as u32) & 0x3) << 27);
+    pub fn tsetimgdiacriticcount(&mut self, count: u32) {
+        let v = (self.u as u32 & !(0x3 << 27)) | ((count & 0x3) << 27);
         self.u = char::from_u32(v).unwrap_or('\0');
     }
 
-    pub fn tsetisclassicplaceholder(&mut self, is_classic: i32) {
-        let v = (self.u as u32 & !(0x1 << 29)) | (((is_classic as u32) & 0x1) << 29);
+    pub fn tsetisclassicplaceholder(&mut self, is_classic: bool) {
+        let v = (self.u as u32 & !(0x1 << 29)) | ((is_classic as u32) << 29);
         self.u = char::from_u32(v).unwrap_or('\0');
     }
 

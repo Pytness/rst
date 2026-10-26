@@ -633,7 +633,7 @@ impl TermState {
                 gp.tsetimgid(image_id);
                 gp.tsetimgplacementid(placement_id as u32);
                 gp.tsetimgdiacriticcount(3);
-                gp.tsetisclassicplaceholder(1);
+                gp.tsetisclassicplaceholder(true);
             }
 
             if do_not_move_cursor && y == self.row - 1 {
@@ -997,7 +997,7 @@ impl TermState {
                     self.line[gy][gx].tsetimg4thbyteplus1(num);
                 }
 
-                self.line[gy][gx].tsetimgdiacriticcount(diaccount as i32 + 1);
+                self.line[gy][gx].tsetimgdiacriticcount(diaccount + 1);
             }
             self.lastc = u;
             return;
