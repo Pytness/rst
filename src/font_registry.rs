@@ -21,11 +21,13 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::collections::HashSet;
 use std::ffi::CString;
-use std::mem::ManuallyDrop;
+use std::rc::Rc;
 use std::sync::LazyLock;
 
 use freetype::{Face, Library};
 use rustybuzz::{Face as RbFace, UnicodeBuffer};
+
+type FtFace = Face<Rc<[u8]>>;
 
 pub const DEFAULT_DPI: u32 = 96;
 
@@ -137,10 +139,13 @@ impl Drop for FontRegistry {
 }
 
 pub struct FontFace {
-    bytes: ManuallyDrop<&'static [u8]>,
-    pub ft_face: Face,
+    // WARNING:
+    // Borrows `_bytes` through a faked 'static: must be dropped first and
+    // never exposed or cloned outside this struct.
+    rb_face: RbFace<'static>,
+    pub ft_face: FtFace,
     pub matrix: FcMatrix,
-    pub rb_face: RbFace<'static>,
+    _bytes: Rc<[u8]>,
 }
 
 impl FontFace {
@@ -148,16 +153,20 @@ impl FontFace {
         let (path, matrix) = match_;
 
         let bytes = std::fs::read(path).expect("failed to read font file");
-        let bytes = ManuallyDrop::new(Box::leak(bytes.into_boxed_slice()) as &'static [u8]);
+        let bytes: Rc<[u8]> = Rc::from(bytes);
 
         let ft_face = FT_LIB
-            .new_memory_face(bytes.to_vec(), 0)
+            .new_memory_face2(bytes.clone(), 0)
             .expect("failed to load freetype face");
 
-        let rb_face = RbFace::from_slice(&bytes, 0).expect("failed to load rustybuzz face");
+        // HACK: `bytes` is an `Rc<[u8]>`, which guarantees that the underlying
+        // buffer will not be freed until all clones of the `Rc` are dropped.
+        // `rustybuzz::Face` requires a `'static` lifetime for its input slice
+        let static_bytes: &'static [u8] = unsafe { std::mem::transmute(&*bytes) };
+        let rb_face = RbFace::from_slice(static_bytes, 0).expect("failed to load rustybuzz face");
 
         Self {
-            bytes,
+            _bytes: bytes,
             ft_face,
             matrix,
             rb_face,
@@ -166,14 +175,6 @@ impl FontFace {
 
     pub fn units_per_em(&self) -> i32 {
         self.rb_face.units_per_em()
-    }
-}
-
-impl Drop for FontFace {
-    fn drop(&mut self) {
-        unsafe {
-            ManuallyDrop::drop(&mut self.bytes);
-        }
     }
 }
 
@@ -460,7 +461,7 @@ impl FontRegistry {
     }
 
     /// Find and set best matching fixed size for the given pixel size.
-    fn set_color_size(&self, ft_face: &Face, pixel_size: isize) {
+    fn set_color_size(&self, ft_face: &FtFace, pixel_size: isize) {
         let raw = ft_face.raw();
         let num = (*raw).num_fixed_sizes;
 
