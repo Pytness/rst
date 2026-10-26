@@ -69,7 +69,7 @@ impl Term {
         if let Some(out) = out {
             self.state.mode.insert(TermMode::Print);
             unsafe {
-                IOFD = if out == "-" {
+                let fd = if out == "-" {
                     1
                 } else {
                     libc::open(
@@ -79,17 +79,19 @@ impl Term {
                     )
                 };
 
-                if IOFD < 0 {
+                if fd < 0 {
                     panic!("Error opening {}:{}", out, std::io::Error::last_os_error());
                 }
+
+                IOFD = Some(fd);
             }
         }
 
         if let Some(line) = line {
             unsafe {
-                CMDFD = libc::open(line.as_ptr() as *const libc::c_char, libc::O_RDWR);
+                let fd = libc::open(line.as_ptr() as *const libc::c_char, libc::O_RDWR);
 
-                if CMDFD < 0 {
+                if fd < 0 {
                     panic!(
                         "open line '{}' failed: {}",
                         line,
@@ -97,10 +99,11 @@ impl Term {
                     );
                 }
 
-                libc::dup2(CMDFD, 0);
+                CMDFD = Some(fd);
+                libc::dup2(fd, 0);
                 // TODO: stty(args);
 
-                return CMDFD;
+                return fd;
             }
         }
 
@@ -122,7 +125,9 @@ impl Term {
                 }
 
                 0 => {
-                    libc::close(IOFD);
+                    if let Some(iofd) = IOFD {
+                        libc::close(iofd);
+                    }
                     libc::close(m);
                     libc::setsid();
                     libc::dup2(s, 0);
@@ -145,12 +150,12 @@ impl Term {
 
                 _ => {
                     libc::close(s);
-                    CMDFD = m;
+                    CMDFD = Some(m);
                     install_sigchld_handler();
                 }
             }
 
-            return CMDFD;
+            return m;
         }
     }
 
@@ -261,6 +266,10 @@ impl Term {
     }
 
     pub fn ttywriteraw_pty(&mut self, buffer: &[u8]) {
+        let Some(cmdfd) = (unsafe { CMDFD }) else {
+            return;
+        };
+
         let mut rfd: libc::fd_set = unsafe { std::mem::zeroed() };
         let mut wfd: libc::fd_set = unsafe { std::mem::zeroed() };
 
@@ -272,11 +281,11 @@ impl Term {
             unsafe {
                 libc::FD_ZERO(&mut wfd);
                 libc::FD_ZERO(&mut rfd);
-                libc::FD_SET(CMDFD, &mut wfd);
-                libc::FD_SET(CMDFD, &mut rfd);
+                libc::FD_SET(cmdfd, &mut wfd);
+                libc::FD_SET(cmdfd, &mut rfd);
 
                 if libc::pselect(
-                    CMDFD + 1,
+                    cmdfd + 1,
                     &mut rfd,
                     &mut wfd,
                     null_mut(),
@@ -290,14 +299,14 @@ impl Term {
                     panic!("select failed: {}", std::io::Error::last_os_error());
                 }
 
-                if libc::FD_ISSET(CMDFD, &mut wfd) {
+                if libc::FD_ISSET(cmdfd, &mut wfd) {
                     /*
                      * Only write the bytes written by ttywrite() or the
                      * default of 256. This seems to be a reasonable value
                      * for a serial line. Bigger values might clog the I/O.
                      */
                     let count = if n < lim { n } else { lim };
-                    let r = libc::write(CMDFD, s, count);
+                    let r = libc::write(cmdfd, s, count);
 
                     if r < 0 {
                         panic!("write failed on tty: {}", std::io::Error::last_os_error());
@@ -330,7 +339,7 @@ impl Term {
                     eprintln!("select returned but cmdfd is not writable");
                 }
 
-                if libc::FD_ISSET(CMDFD, &mut rfd) {
+                if libc::FD_ISSET(cmdfd, &mut rfd) {
                     lim = self.ttyread();
                 }
             }
@@ -486,10 +495,12 @@ impl Term {
 
     fn tprinter(&self, s: &[u8]) {
         unsafe {
-            if IOFD >= 0 && xwrite(IOFD, s) < 0 {
+            if let Some(iofd) = IOFD
+                && xwrite(iofd, s) < 0
+            {
                 eprintln!("Error writing to output file");
-                libc::close(IOFD);
-                IOFD = -1;
+                libc::close(iofd);
+                IOFD = None;
             }
         }
     }
@@ -910,6 +921,10 @@ impl Term {
 
         let mut written = 0;
 
+        let Some(cmdfd) = (unsafe { CMDFD }) else {
+            return 0;
+        };
+
         if unsafe { BUF_WRITTEN >= BUF_SIZE } {
             return 0;
         }
@@ -920,7 +935,7 @@ impl Term {
                 1
             } else {
                 let b = &raw mut BUF as *mut libc::c_void;
-                let n = libc::read(CMDFD, b.add(BUF_WRITTEN), BUF_SIZE - BUF_WRITTEN);
+                let n = libc::read(cmdfd, b.add(BUF_WRITTEN), BUF_SIZE - BUF_WRITTEN);
 
                 if n > 0 {
                     crate::term_state::log_tty_read(&BUF[BUF_WRITTEN..BUF_WRITTEN + n as usize]);

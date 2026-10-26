@@ -7,12 +7,13 @@ use crate::kitty::{tdefcolor, tsetdecorcolor, tsetdecorstyle};
 use crate::terminal::Term;
 use crate::utils::{is_control, utf8decode};
 use crate::win::WinMode;
+use std::os::fd::RawFd;
 
-pub static mut IOFD: i32 = 1;
-// -1 until `Term::ttynew` forks the shell and assigns the real pty fd; guards
+pub static mut IOFD: Option<RawFd> = Some(1);
+// None until `Term::ttynew` forks the shell and assigns the real pty fd; guards
 // against writing to fd 0 (this process's own stdin) if something tries to
 // notify the pty (e.g. a focus event) before the shell exists.
-pub static mut CMDFD: i32 = -1;
+pub static mut CMDFD: Option<RawFd> = None;
 pub static mut PID: i32 = 0;
 pub static mut SU: usize = 0;
 pub static mut SUTV: Option<std::time::Instant> = None;
@@ -30,10 +31,10 @@ pub fn tinsync(timeout: u64) -> bool {
     }
 }
 
-/// fd for the raw-bytes-read-from-the-pty log (child's output), or -1 if disabled.
-static mut LOG_READ_FD: i32 = -1;
-/// fd for the raw-bytes-written-to-the-pty log (our input to the child), or -1 if disabled.
-static mut LOG_WRITE_FD: i32 = -1;
+/// fd for the raw-bytes-read-from-the-pty log (child's output), or None if disabled.
+static mut LOG_READ_FD: Option<RawFd> = None;
+/// fd for the raw-bytes-written-to-the-pty log (our input to the child), or None if disabled.
+static mut LOG_WRITE_FD: Option<RawFd> = None;
 
 pub static mut LOG_ENABLED: bool = false;
 
@@ -42,7 +43,7 @@ pub static mut LOG_ENABLED: bool = false;
 /// open either file just leaves that log disabled, it doesn't stop the
 /// terminal from starting.
 pub fn init_tty_logs() {
-    unsafe fn open_log(path: &std::ffi::CStr) -> i32 {
+    unsafe fn open_log(path: &std::ffi::CStr) -> Option<RawFd> {
         let fd = unsafe {
             libc::open(
                 path.as_ptr(),
@@ -57,9 +58,10 @@ pub fn init_tty_logs() {
                 path.to_string_lossy(),
                 std::io::Error::last_os_error()
             );
+            return None;
         }
 
-        fd
+        Some(fd)
     }
 
     unsafe {
@@ -70,16 +72,15 @@ pub fn init_tty_logs() {
 
 /// Appends `buf` verbatim to `*fd_ptr` (no framing, timestamps, or separators).
 /// On write failure the log is closed and disabled for the rest of the run.
-unsafe fn log_bytes(fd_ptr: *mut i32, buf: &[u8]) {
+unsafe fn log_bytes(fd_ptr: *mut Option<RawFd>, buf: &[u8]) {
     unsafe {
-        if !LOG_ENABLED {
+        if !LOG_ENABLED || buf.is_empty() {
             return;
         }
 
-        let fd = *fd_ptr;
-        if fd < 0 || buf.is_empty() {
+        let Some(fd) = *fd_ptr else {
             return;
-        }
+        };
 
         let ptr = buf.as_ptr() as *const libc::c_void;
         let mut written = 0usize;
@@ -90,7 +91,7 @@ unsafe fn log_bytes(fd_ptr: *mut i32, buf: &[u8]) {
             if r <= 0 {
                 eprintln!("Error writing tty log, disabling it for the rest of the run");
                 libc::close(fd);
-                *fd_ptr = -1;
+                *fd_ptr = None;
                 return;
             }
 
@@ -902,8 +903,12 @@ impl TermState {
             ws_ypixel: th as u16,
         };
 
+        let Some(cmdfd) = (unsafe { CMDFD }) else {
+            return;
+        };
+
         unsafe {
-            if libc::ioctl(CMDFD, libc::TIOCSWINSZ, &w) < 0 {
+            if libc::ioctl(cmdfd, libc::TIOCSWINSZ, &w) < 0 {
                 panic!(
                     "Couldn't set window size: {}",
                     std::io::Error::last_os_error()
