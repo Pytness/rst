@@ -495,10 +495,10 @@ impl<'a> App<'a> {
         return self.term.win.mode.contains(WinMode::Visible);
     }
 
-    fn drawregion(&mut self, x1: i32, y1: i32, x2: usize, y2: usize) {
+    fn drawregion(&mut self, x1: usize, y1: usize, x2: usize, y2: usize) {
         self.xstartimagedraw(&self.term.state.dirty, self.term.state.row);
 
-        for y in y1 as usize..y2 {
+        for y in y1..y2 {
             if !self.term.state.dirty[y] {
                 continue;
             }
@@ -646,7 +646,7 @@ impl<'a> App<'a> {
         // TODO:
     }
 
-    fn xdrawline(&mut self, line: &[Glyph], x1: i32, y1: usize, x2: usize) {
+    fn xdrawline(&mut self, line: &[Glyph], x1: usize, y1: usize, x2: usize) {
         let _i = 0;
         let _x = 0;
         let _ox = 0;
@@ -655,7 +655,7 @@ impl<'a> App<'a> {
         let _base: Glyph = Glyph::default();
         let _new: Glyph = Glyph::default();
 
-        let glyphs = &line[x1 as usize..x2];
+        let glyphs = &line[x1..x2];
         let glyphs: Vec<TermGlyph> = self.xdrawglyphfontspecs(&glyphs);
 
         self.quad_renderer
