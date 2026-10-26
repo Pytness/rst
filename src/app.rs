@@ -51,7 +51,8 @@ pub struct App<'a> {
     // and applied as a multiplier on top of `font_registry::DEFAULT_DPI` so
     // fonts render at the right physical size on HiDPI displays.
     scale_factor: f64,
-    loop_timeout: f64,
+    // None means no deadline (st's "block forever").
+    loop_timeout: Option<Duration>,
 
     // Mirrors st's `drawing`/`trigger`: once tty or window input starts a
     // burst, we hold off redrawing until things go idle (or maxlatency runs
@@ -100,7 +101,7 @@ impl<'a> App<'a> {
             quad_renderer: None,
             zoom_offset_px: 0.0,
             scale_factor: 1.0,
-            loop_timeout: 0.0,
+            loop_timeout: Some(Duration::ZERO),
 
             drawing: false,
             trigger: Instant::now(),
@@ -755,19 +756,13 @@ impl<'a> App<'a> {
         // todo!()
     }
 
-    /// Arranges for `new_events` to run again after `timeout_ms`, clamping
-    /// negative values (st's "block forever") to `MINLATENCY` since we must
-    /// keep polling the tty fd ourselves.
-    fn schedule(&self, event_loop: &ActiveEventLoop, now: Instant, timeout_ms: f64) {
-        let wait_ms = if timeout_ms < 0.0 {
-            MINLATENCY as f64
-        } else {
-            timeout_ms
-        };
+    /// Arranges for `new_events` to run again after `timeout`, clamping
+    /// no deadline to `MINLATENCY` since we must keep polling the tty fd
+    /// ourselves.
+    fn schedule(&self, event_loop: &ActiveEventLoop, now: Instant, timeout: Option<Duration>) {
+        let wait = timeout.unwrap_or(Duration::from_millis(MINLATENCY as u64));
 
-        event_loop.set_control_flow(ControlFlow::WaitUntil(
-            now + Duration::from_millis(wait_ms as u64),
-        ));
+        event_loop.set_control_flow(ControlFlow::WaitUntil(now + wait));
     }
 
     fn handle_window_event(
@@ -970,7 +965,7 @@ impl<'a> ApplicationHandler for App<'a> {
          *
          * This is not needed in winit because this fucntion is called whenever there are new events
          */
-        self.loop_timeout = 0.0;
+        self.loop_timeout = Some(Duration::ZERO);
 
         // TODO:
         // /* Decrease the timeout if there are active animations. */
@@ -985,13 +980,11 @@ impl<'a> ApplicationHandler for App<'a> {
         // wake up on XPending().
 
         let seltv = {
-            let timeout = self.loop_timeout;
-
-            let secs = (timeout / 1e3).trunc();
+            let timeout = self.loop_timeout.unwrap_or(Duration::ZERO);
 
             libc::timespec {
-                tv_sec: secs as libc::time_t,
-                tv_nsec: ((timeout - secs * 1e3) * 1e6) as libc::c_long,
+                tv_sec: timeout.as_secs() as libc::time_t,
+                tv_nsec: timeout.subsec_nanos() as libc::c_long,
             }
         };
 
@@ -1057,10 +1050,12 @@ impl<'a> ApplicationHandler for App<'a> {
             }
 
             let elapsed_ms = (now - self.trigger).as_millis() as u32;
-            self.loop_timeout = MAXLATENCY.saturating_sub(elapsed_ms) as f64 / MAXLATENCY as f64
+            let timeout_ms = MAXLATENCY.saturating_sub(elapsed_ms) as f64 / MAXLATENCY as f64
                 * MINLATENCY as f64;
+            let timeout = Duration::from_secs_f64(timeout_ms / 1e3);
+            self.loop_timeout = Some(timeout);
 
-            if self.loop_timeout > 0.0 {
+            if !timeout.is_zero() {
                 // we have time, try to find idle
                 self.schedule(event_loop, now, self.loop_timeout);
                 return;
@@ -1071,13 +1066,13 @@ impl<'a> ApplicationHandler for App<'a> {
         // draw ASAP once we can (just after ESU). keep a timeout so we still
         // draw on SU-timeout even without new content.
         if tinsync(config::SU_TIMEOUT) {
-            self.loop_timeout = MINLATENCY as f64;
+            self.loop_timeout = Some(Duration::from_millis(MINLATENCY as u64));
             self.schedule(event_loop, now, self.loop_timeout);
             return;
         }
 
         // idle detected or maxlatency exhausted -> draw
-        self.loop_timeout = -1.0;
+        self.loop_timeout = None;
         let cursor_blinks = self.term.win.cursor.blinks();
         let tattr_blink = self.term.state.tattrset(GlyphAttribute::ATTR_BLINK);
 
@@ -1088,7 +1083,7 @@ impl<'a> ApplicationHandler for App<'a> {
                 self.last_blink = now;
                 self.term.state.tsetdirtattr(GlyphAttribute::ATTR_BLINK);
 
-                self.loop_timeout = config::BLINK_TIMEOUT as f64;
+                self.loop_timeout = Some(Duration::from_millis(config::BLINK_TIMEOUT));
 
                 self.drawing = true;
             }
