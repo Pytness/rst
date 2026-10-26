@@ -220,9 +220,9 @@ pub struct ImagePlacement {
     placement_id: u32,
     /// The last time when the placement was displayed or otherwise touched.
     atime: Milliseconds,
-    /// The 1-based index of the protected pixmap. We protect a pixmap in
-    /// gr_load_pixmap to avoid unloading it right after it was loaded.
-    protected_frame: i32,
+    /// The 1-based index of the protected pixmap, if any. We protect a pixmap
+    /// in gr_load_pixmap to avoid unloading it right after it was loaded.
+    protected_frame: Option<std::num::NonZeroUsize>,
     /// Whether the placement is used only for Unicode placeholders.
     virtual_: bool,
     /// The scaling mode (see `ScaleMode`).
