@@ -37,13 +37,14 @@ pub struct ImageList {
     pub pixels: Vec<u8>,
     pub pixmap: Option<()>,
     pub clipmask: Option<()>,
-    pub width: i32,
-    pub height: i32,
-    pub x: i32,
-    pub y: i32,
-    pub cols: i32,
-    pub cw: i32,
-    pub ch: i32,
+    pub width: usize,
+    pub height: usize,
+    pub x: usize,
+    // Scrolling moves images above the top row, where y goes negative
+    pub y: isize,
+    pub cols: usize,
+    pub cw: usize,
+    pub ch: usize,
     pub transparent: bool,
 }
 
@@ -240,11 +241,11 @@ const SIXEL_DEFAULT_COLOR_TABLE: [u32; 16] = [
     sixel_xrgb(80, 80, 80), /* 15 Gray 75% */
 ];
 
-pub fn scroll_images(n: usize) {
+pub fn scroll_images(n: isize) {
     let mut to_delete = Vec::new();
 
     for image in get_image_list().values_mut() {
-        image.y += n as i32;
+        image.y += n;
 
         if image.y < 0 {
             // fprintf(stderr, "im@0x%08x exceeded maximum distance\n");
