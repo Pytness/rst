@@ -496,9 +496,9 @@ impl Term {
     fn tprinter(&self, s: &[u8]) {
         unsafe {
             if let Some(iofd) = IOFD
-                && xwrite(iofd, s) < 0
+                && let Err(err) = xwrite(iofd, s)
             {
-                eprintln!("Error writing to output file");
+                eprintln!("Error writing to output file: {}", err);
                 libc::close(iofd);
                 IOFD = None;
             }
@@ -1191,24 +1191,19 @@ fn execsh(cmd: Option<&CStr>, args: Option<&[&CStr]>) {
     }
 }
 
-fn xwrite(fd: i32, buffer: &[u8]) -> isize {
-    let len = buffer.len();
-    let total_len: usize = len;
-    let mut len = len;
-    let mut r;
+fn xwrite(fd: i32, buffer: &[u8]) -> std::io::Result<usize> {
+    let mut written = 0;
 
-    while len > 0 {
-        let s = buffer[total_len - len..].as_ptr() as *const libc::c_void;
-        unsafe {
-            r = libc::write(fd, s, len);
-        }
+    while written < buffer.len() {
+        let rest = &buffer[written..];
+        let r = unsafe { libc::write(fd, rest.as_ptr() as *const libc::c_void, rest.len()) };
 
         if r < 0 {
-            return r;
+            return Err(std::io::Error::last_os_error());
         }
 
-        len -= r as usize;
+        written += r as usize;
     }
 
-    return total_len as isize;
+    Ok(written)
 }
