@@ -1107,7 +1107,7 @@ impl TermState {
         // }
     }
 
-    pub fn tsetmode(&mut self, private: bool, set: bool, _args: &[i32], _narg: usize) {
+    pub fn tsetmode(&mut self, private: bool, set: bool, _args: &[u16], _narg: usize) {
         let term = unsafe { &mut *self._term_ptr };
 
         for arg in _args {
@@ -1323,7 +1323,7 @@ impl TermState {
         }
     }
 
-    pub fn tsetattr(&mut self, attr: &[i32], sub: &[bool], l: usize) {
+    pub fn tsetattr(&mut self, attr: &[u16], sub: &[bool], l: usize) {
         let mut i = 0;
         while i < l {
             let a = attr[i] as u32;

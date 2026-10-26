@@ -56,10 +56,10 @@ impl CursorStyle {
         )
     }
 }
-impl TryFrom<i32> for CursorStyle {
+impl TryFrom<u16> for CursorStyle {
     type Error = ();
 
-    fn try_from(value: i32) -> Result<Self, Self::Error> {
+    fn try_from(value: u16) -> Result<Self, Self::Error> {
         match value {
             0 => Ok(CursorStyle::BlinkingBlock),
             1 => Ok(CursorStyle::BlinkingBlockDefault),
@@ -88,7 +88,7 @@ pub struct TermWindow {
 }
 
 impl TermWindow {
-    pub fn set_cursor(&mut self, cursor: i32) {
+    pub fn set_cursor(&mut self, cursor: u16) {
         if let Ok(cursor_style) = CursorStyle::try_from(cursor) {
             self.cursor = cursor_style;
         };

@@ -20,7 +20,7 @@ pub struct CSIEscape {
     pub len: usize,             // raw string length
     private: bool,
 
-    pub arg: [i32; ESC_ARG_SIZ],
+    pub arg: [u16; ESC_ARG_SIZ],
     // sub is true if it's a subparameter
     pub sub: [bool; ESC_ARG_SIZ],
     pub narg: usize, // nb of args
@@ -42,10 +42,12 @@ impl Default for CSIEscape {
 }
 
 impl CSIEscape {
-    pub fn arg_or(&mut self, index: usize, default: i32) -> i32 {
-        let value = self.arg[index];
-
-        if value <= 0 { default } else { value }
+    /// A missing or zero parameter selects the default, as in st.
+    pub fn arg_or(&self, index: usize, default: usize) -> usize {
+        match self.arg[index] {
+            0 => default,
+            value => value as usize,
+        }
     }
 
     pub fn parse(&mut self) {
@@ -93,14 +95,14 @@ impl CSIEscape {
             // ICH -- Insert Characters: CSI Ps @
             // - Ps: blank characters to insert at the cursor, shifting the rest of the line right. Default 1.
             b'@' => {
-                let n = self.arg_or(0, 1) as usize;
+                let n = self.arg_or(0, 1);
                 state.tinsertblank(n);
             }
 
             // CUU -- Cursor Up: CSI Ps A
             // - Ps: rows to move up. Default 1.
             b'A' => {
-                let n = self.arg_or(0, 1) as usize;
+                let n = self.arg_or(0, 1);
                 state.tmoveto(state.c.x, state.c.y.saturating_sub(n));
             }
 
@@ -110,7 +112,7 @@ impl CSIEscape {
             b'B' | // CUD
             b'e'   // VPR
             => {
-                let n = self.arg_or(0, 1) as usize;
+                let n = self.arg_or(0, 1);
                 state.tmoveto(state.c.x, state.c.y + n);
             }
 
@@ -143,10 +145,10 @@ impl CSIEscape {
             // REP -- Repeat: CSI Ps b
             // - Ps: times to repeat the last printed graphic character. Default 1.
             b'b' => {
-                self.arg[0] = self.arg[0].max(1).min(65535);
+                let n = self.arg_or(0, 1);
 
                 if state.lastc != '\0' {
-                    for _ in 0..self.arg[0] {
+                    for _ in 0..n {
                         state.tputc_char(state.lastc);
                     }
                 }
@@ -158,28 +160,28 @@ impl CSIEscape {
             b'C' | // CUF
             b'a'  // HPR
             => {
-                let n = self.arg_or(0, 1) as usize;
+                let n = self.arg_or(0, 1);
                 state.tmoveto(state.c.x + n, state.c.y);
             }
 
             // CUB -- Cursor Backward: CSI Ps D
             // - Ps: columns to move left. Default 1.
             b'D' => {
-                let n = self.arg_or(0, 1) as usize;
+                let n = self.arg_or(0, 1);
                 state.tmoveto(state.c.x.saturating_sub(n), state.c.y);
             }
 
             // CNL -- Cursor Next Line: CSI Ps E
             // - Ps: rows to move down, then go to the first column. Default 1.
             b'E' => {
-                let n = self.arg_or(0, 1) as usize;
+                let n = self.arg_or(0, 1);
                 state.tmoveto(0, state.c.y + n);
             }
 
             // CPL -- Cursor Preceding Line: CSI Ps F
             // - Ps: rows to move up, then go to the first column. Default 1.
             b'F' => {
-                let n = self.arg_or(0, 1) as usize;
+                let n = self.arg_or(0, 1);
                 state.tmoveto(0, state.c.y.saturating_sub(n));
             }
 
@@ -201,7 +203,7 @@ impl CSIEscape {
             b'G' | // CHA
             b'`'   // HPA
             => {
-                let n = self.arg_or(0, 1) as usize;
+                let n = self.arg_or(0, 1);
                 state.tmoveto(n - 1, state.c.y);
             }
 
@@ -212,8 +214,8 @@ impl CSIEscape {
             b'H' | // CUP
             b'f'   // HVP
             => {
-                let y = self.arg_or(0, 1) as usize;
-                let x = self.arg_or(1, 1) as usize;
+                let y = self.arg_or(0, 1);
+                let x = self.arg_or(1, 1);
 
                 state.tmoveato(x - 1, y - 1);
             }
@@ -324,21 +326,21 @@ impl CSIEscape {
                     return;
                 }
 
-                let n = self.arg_or(0, 1) as usize;
+                let n = self.arg_or(0, 1);
                 state.tscrollup(state.top, n);
             }
 
             // SD -- Scroll Down: CSI Ps T
             // - Ps: lines to scroll down inside the scroll region. Default 1.
             b'T' => {
-                let n = self.arg_or(0, 1) as usize;
+                let n = self.arg_or(0, 1);
                 state.tscrolldown(state.top, n);
             }
 
             // IL -- Insert Lines: CSI Ps L
             // - Ps: blank lines to insert at the cursor row, inside the scroll region. Default 1.
             b'L' => {
-                let n = self.arg_or(0, 1) as usize;
+                let n = self.arg_or(0, 1);
                 state.tinsertblankline(n);
             }
 
@@ -352,21 +354,21 @@ impl CSIEscape {
             // DL -- Delete Lines: CSI Ps M
             // - Ps: lines to delete at the cursor row, inside the scroll region. Default 1.
             b'M' => {
-                let n = self.arg_or(0, 1) as usize;
+                let n = self.arg_or(0, 1);
                 state.tdeleteline(n);
             }
 
             // ECH -- Erase Characters: CSI Ps X
             // - Ps: characters to erase from the cursor, without shifting the line. Default 1.
             b'X' => {
-                let n = self.arg_or(0, 1) as usize - 1;
+                let n = self.arg_or(0, 1) - 1;
                 state.tclearregion(state.c.x, state.c.y, state.c.x + n, state.c.y);
             }
 
             // DCH -- Delete Characters: CSI Ps P
             // - Ps: characters to delete at the cursor, shifting the rest of the line left. Default 1.
             b'P' => {
-                let n = self.arg_or(0, 1) as usize;
+                let n = self.arg_or(0, 1);
                 state.tdeletechar(n);
             }
 
@@ -380,7 +382,7 @@ impl CSIEscape {
             // VPA -- Line Position Absolute: CSI Ps d
             // - Ps: 1-based row. Default 1.
             b'd' => {
-                let n = self.arg_or(0, 1) as usize;
+                let n = self.arg_or(0, 1);
                 state.tmoveto(state.c.x, n - 1);
             }
 
@@ -424,8 +426,8 @@ impl CSIEscape {
                 if self.private {
                     unknown();
                 } else {
-                    let y = self.arg_or(0, 1) as usize;
-                    let x = self.arg_or(1, state.row as i32) as usize;
+                    let y = self.arg_or(0, 1);
+                    let x = self.arg_or(1, state.row);
 
                     state.tsetscroll(x - 1, y - 1);
                     state.tmoveato(0, 0);
@@ -582,24 +584,14 @@ impl CSIEscape {
     }
 }
 
-fn parse_arg(bytes: &[u8]) -> (i32, &[u8]) {
-    let negative = bytes.first() == Some(&b'-');
-    let digits = if negative { &bytes[1..] } else { bytes };
+fn parse_arg(bytes: &[u8]) -> (u16, &[u8]) {
+    let digit_count = bytes.iter().take_while(|b| b.is_ascii_digit()).count();
 
-    let digit_count = digits.iter().take_while(|b| b.is_ascii_digit()).count();
-    if digit_count == 0 {
-        return (0, bytes);
-    }
-
-    let magnitude = digits[..digit_count].iter().fold(0i64, |acc, &b| {
-        let digit = (b - b'0') as i64;
-        acc.saturating_mul(10).saturating_add(digit)
+    let value = bytes[..digit_count].iter().fold(0u16, |acc, &b| {
+        acc.saturating_mul(10).saturating_add((b - b'0') as u16)
     });
 
-    let value = if negative { -magnitude } else { magnitude };
-    let value = i32::try_from(value).unwrap_or(-1);
-
-    (value, &digits[digit_count..])
+    (value, &bytes[digit_count..])
 }
 
 #[cfg(test)]
@@ -696,8 +688,24 @@ mod tests {
         let mut c = seq(payload.as_bytes());
         c.parse();
         assert_eq!(c.narg, ESC_ARG_SIZ);
-        let expected: Vec<i32> = (0..ESC_ARG_SIZ as i32).collect();
+        let expected: Vec<u16> = (0..ESC_ARG_SIZ as u16).collect();
         assert_eq!(&c.arg[..ESC_ARG_SIZ], expected.as_slice());
+    }
+
+    #[test]
+    fn parse_saturates_overflowing_arg() {
+        let mut c = seq(b"99999999999A");
+        c.parse();
+        assert_eq!(c.arg[0], u16::MAX);
+        assert_eq!(c.mode, [b'A', 0]);
+    }
+
+    #[test]
+    fn parse_rejects_negative_arg() {
+        let mut c = seq(b"-5A");
+        c.parse();
+        assert_eq!(c.arg[0], 0);
+        assert_eq!(c.mode, [b'-', b'5']);
     }
 
     #[test]

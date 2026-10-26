@@ -20,7 +20,7 @@ pub fn tsetdecorstyle(g: &mut Glyph, style: u32) {
     g.decoration = (g.decoration & !(0x7 << 25)) | ((style & 0x7) << 25);
 }
 
-pub fn tdefcolor(attr: &[i32], npar: &mut usize) -> Option<u32> {
+pub fn tdefcolor(attr: &[u16], npar: &mut usize) -> Option<u32> {
     let l = attr.len();
     let mut idx = None;
     let r;
