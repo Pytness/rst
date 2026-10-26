@@ -87,22 +87,14 @@ impl StrEscape {
         self.parse();
 
         let narg = self.narg;
-        let par: i32 = if self.narg > 0 {
-            unsafe {
-                let cstr = CStr::from_ptr(self.args[0] as *const i8);
-                let par = cstr.to_str().unwrap_or_default();
-                par.parse::<i32>().unwrap_or(0)
-            }
-        } else {
-            0
-        };
+        let par = self.arg_number(0);
 
         match self.type_ {
             // OSC -- Operating System Command: ESC ] Ps ; Pt ST (or BEL)
             // Replies to queries end with the same terminator as the request.
             b']' => match par {
                 // OSC 0 ; Pt -- Set icon name and window title to Pt
-                0 => {
+                Some(0) => {
                     if narg > 1 {
                         // TODO:
                         // xsettitle(self.args[1]);
@@ -111,7 +103,7 @@ impl StrEscape {
                     return;
                 }
                 // OSC 1 ; Pt -- Set icon name to Pt
-                1 => {
+                Some(1) => {
                     if narg > 1 {
                         // TODO:
                         // xseticontitle(self.args[1]);
@@ -119,7 +111,7 @@ impl StrEscape {
                     return;
                 }
                 // OSC 2 ; Pt -- Set window title to Pt
-                2 => {
+                Some(2) => {
                     if narg > 1 {
                         // TODO:
                         // xsettitle(self.args[1]);
@@ -129,7 +121,7 @@ impl StrEscape {
                 // OSC 52 ; Pc ; Pd -- Manipulate selection data
                 // - Pc: selections to use (c = clipboard, p = primary, ...).
                 // - Pd: base64 data to set, or ? to query.
-                52 => {
+                Some(52) => {
                     // TODO:
                     // if (narg > 2 && allowwindowops) {
                     //     dec = base64dec(self.args[2]);
@@ -143,21 +135,16 @@ impl StrEscape {
                     return;
                 }
                 // OSC 8 ; params ; URI -- Hyperlink. An empty URI ends the link. Ignored.
-                8 => {
+                Some(8) => {
                     return;
                 }
 
                 // OSC 10/11/12 ; Pt -- Set the default foreground / background / cursor color
                 // - Pt: color spec (name, #rrggbb, rgb:rr/gg/bb), or ? to query.
                 // Query reply: OSC Ps ; rgb:rrrr/gggg/bbbb ST.
-                10 | 11 | 12 if narg >= 2 => {
+                Some(par @ 10..=12) if narg >= 2 => {
                     let p = self.args[1];
-
-                    let j = par - 10;
-
-                    if j < 0 || j >= OSC_TABLE.len() as i32 {
-                        return;
-                    }
+                    let entry = &OSC_TABLE[(par - 10) as usize];
 
                     let p_str = unsafe { CStr::from_ptr(p as *const i8) }
                         .to_str()
@@ -167,17 +154,12 @@ impl StrEscape {
                         self.osc_color_response(
                             &colors,
                             par,
-                            OSC_TABLE[j as usize].idx,
+                            entry.idx as usize,
                             false,
                             term_ptr,
                         );
-                    } else if !colors
-                        .set_color_name(OSC_TABLE[j as usize].idx as usize, Some(p_str))
-                    {
-                        eprintln!(
-                            "erresc: invalid {} color: {}",
-                            OSC_TABLE[j as usize].str, p_str
-                        );
+                    } else if !colors.set_color_name(entry.idx as usize, Some(p_str)) {
+                        eprintln!("erresc: invalid {} color: {}", entry.str, p_str);
                     } else {
                         state.tfulldirt();
                     }
@@ -188,7 +170,7 @@ impl StrEscape {
                 // OSC 4 ; c ; spec -- Set palette color c to spec, or ? to query it.
                 // Query reply: OSC 4 ; c ; rgb:rrrr/gggg/bbbb ST.
                 // OSC 104 ; c -- Reset palette color c. No argument resets the whole palette.
-                4 | 104 => 'color_set: {
+                Some(par @ (4 | 104)) => 'color_set: {
                     let mut p = null();
 
                     if par == 4 {
@@ -199,13 +181,7 @@ impl StrEscape {
                         p = self.args[2];
                     }
 
-                    let j = if self.narg > 1 {
-                        let cstr = unsafe { CStr::from_ptr(self.args[1] as *const i8) };
-                        let par = cstr.to_str().unwrap_or_default();
-                        par.parse::<i32>().unwrap_or(0)
-                    } else {
-                        -1
-                    };
+                    let j = self.arg_number(1);
 
                     let p_str = if !p.is_null() {
                         let v =
@@ -215,15 +191,15 @@ impl StrEscape {
                         None
                     };
 
-                    if !p.is_null() && p_str == Some("?") {
-                        self.osc_color_response(colors, j, 0, true, term_ptr);
-                    } else if j < 0 || !colors.set_color_name(j as usize, p_str) {
+                    if let (Some(j), Some("?")) = (j, p_str) {
+                        self.osc_color_response(colors, j, j as usize, true, term_ptr);
+                    } else if j.is_none_or(|j| !colors.set_color_name(j as usize, p_str)) {
                         if par == 104 && self.narg <= 1 {
                             colors.load_colors();
                             return;
                         }
 
-                        eprintln!("erresc: invalid color j={}, p={:?}", j, p_str);
+                        eprintln!("erresc: invalid color j={:?}, p={:?}", j, p_str);
                     } else {
                         // TODO: if defaulbg color is changed, borders are dirty
                         state.tfulldirt();
@@ -233,7 +209,7 @@ impl StrEscape {
                 }
 
                 x => {
-                    eprintln!("erresc: unknown osc par {}", x);
+                    eprintln!("erresc: unknown osc par {:?}", x);
                 }
             },
 
@@ -327,6 +303,16 @@ impl StrEscape {
         }
     }
 
+    /// Argument `i` as a decimal number, or None if it is missing or malformed.
+    fn arg_number(&self, i: usize) -> Option<u32> {
+        if i >= self.narg {
+            return None;
+        }
+
+        let cstr = unsafe { CStr::from_ptr(self.args[i] as *const i8) };
+        cstr.to_str().ok()?.parse().ok()
+    }
+
     fn strdump(&self) {
         eprint!("ESC{}", self.type_ as char);
         for i in 0..self.len {
@@ -354,23 +340,20 @@ impl StrEscape {
         eprintln!("{}", terminator);
     }
 
+    /// `num` is echoed back in the reply: the OSC number, or the palette
+    /// index for OSC 4.
     fn osc_color_response(
         &self,
         colors: &ColorRegistry,
-        num: i32,
-        index: u32,
+        num: u32,
+        index: usize,
         is_osc4: bool,
         term_ptr: *mut Term,
     ) {
         let osc_name = if is_osc4 { "osc4" } else { "osc" };
-        let color_value = if is_osc4 {
-            num as usize
-        } else {
-            index as usize
-        };
 
-        let Some(color) = colors.get_color(color_value) else {
-            eprintln!("erresc: failed to fetch {} color {}", osc_name, color_value);
+        let Some(color) = colors.get_color(index) else {
+            eprintln!("erresc: failed to fetch {} color {}", osc_name, index);
 
             return;
         };
