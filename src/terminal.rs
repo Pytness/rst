@@ -267,22 +267,8 @@ impl Term {
         let mut n = buffer.len();
         let mut s: *const libc::c_void = buffer.as_ptr() as *const libc::c_void;
         let mut lim: usize = 256;
-        let mut retries_left = 100;
-
-        /*
-         * Remember that we are using a pty, which might be a modem line.
-         * Writing too much will clog the line. That's why we are doing this
-         * dance.
-         * FIXME: Migrate the world to Plan 9.
-         */
 
         while n > 0 {
-            retries_left -= 1;
-            if retries_left <= 0 {
-                eprintln!("Could not write {} bytes to tty", n);
-                break;
-            }
-
             unsafe {
                 libc::FD_ZERO(&mut wfd);
                 libc::FD_ZERO(&mut rfd);
