@@ -169,19 +169,19 @@ impl Term {
             return;
         }
 
-        let len = buffer.len();
-        let mut n = len as isize;
+        let mut n = buffer.len() as isize;
         let mut start = 0;
-        let mut next;
+        let mut next = 0;
 
         /* This is similar to how the kernel handles ONLCR for ttys */
         while n > 0 {
             if buffer[start] == b'\r' {
-                next = 1;
+                next += 1;
                 self.ttywriteraw_pty(b"\r\n");
             } else {
                 next = buffer
                     .iter()
+                    .skip(start)
                     .position(|&b| b == b'\r')
                     .unwrap_or(n as usize);
 
