@@ -66,8 +66,7 @@ impl TextManager {
 
     pub fn get_cell_position(&self, row: usize, col: usize) -> CellPosition {
         let x = col as u32 * self.font_width + self.border_x_px;
-        // Add font_height to y to account for rendering starting from the baseline,
-        // so we want to position the text such that it fits within the cell.
+        // Text is drawn from the baseline, so y is the cell's bottom edge.
         let y = row as u32 * self.font_height + self.font_height + self.border_y_px;
 
         CellPosition { x, y }

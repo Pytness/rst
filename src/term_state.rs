@@ -320,7 +320,6 @@ impl TermState {
     pub fn treset(&mut self) {
         self.tresetcursor();
 
-        // memset
         self.tabs.iter_mut().for_each(|t| *t = false);
 
         for i in (config::TABSPACES..self.col).step_by(config::TABSPACES) {
@@ -362,7 +361,6 @@ impl TermState {
         self.tsetdirt(orig, self.bot - n);
         self.tclearregion(0, self.bot - n + 1, self.col - 1, self.bot);
 
-        // TODO: Check if this range is correct
         for i in (orig + n..=self.bot).rev() {
             self.line.swap(i, i - n);
         }
@@ -664,7 +662,6 @@ impl TermState {
         let mincol = col.min(self.col);
 
         if col < 1 || row < 1 {
-            // ERR: invalid size
             return;
         }
 
@@ -677,15 +674,6 @@ impl TermState {
                 if self.c.y >= row {
                     self.tscrollup(0, self.c.y - row + 1);
                 }
-
-                // NOTE:
-                // There should be no need to deallocate the lines, as they are
-                // Box<[Glyph]> and will be dropped automatically when the Vec
-                // is resized.
-                //
-                // for _j in row..self.row {
-                //     // free(self.line[j]);
-                // }
 
                 self.tswapscreen();
                 self.tcursor(CursorMovement::CursorLoad);
@@ -706,13 +694,11 @@ impl TermState {
             *line = vec.into_boxed_slice();
         }
 
-        // resize each row to new width, zero-pad if needed
         for y in 0..minrow {
             resize_boxed_sliced(&mut self.line[y], col);
             resize_boxed_sliced(&mut self.alt[y], col);
         }
 
-        // allocate any new rows
         for y in minrow..row {
             self.line[y] = vec![Glyph::default(); col].into_boxed_slice();
             self.alt[y] = vec![Glyph::default(); col].into_boxed_slice();
@@ -729,11 +715,9 @@ impl TermState {
         self.col = col;
         self.row = row;
 
-        // reset scrolling region
         self.tsetscroll(0, row - 1);
 
-        // clearing both screens (it makes dirty all lines)
-
+        // clear the new area on both screens
         for _ in 0..2 {
             self.tmoveto(self.c.x, self.c.y);
             self.tcursor(CursorMovement::CursorSave);
@@ -750,8 +734,7 @@ impl TermState {
             self.tcursor(CursorMovement::CursorLoad);
         }
 
-        // expand images into new terxt cells
-
+        // TODO: mark cells newly covered by images as sixel
         for _ in 0..2 {
             for image in &self.images {
                 if image.y >= self.row {
@@ -816,7 +799,7 @@ impl TermState {
         // selsnap(&sel.nb.x, &sel.nb.y, -1);
         // selsnap(&sel.ne.x, &sel.ne.y, +1);
 
-        /* expand selection over line breaks */
+        // expand selection over line breaks
         if sel.type_ == SelectionType::Rectangular {
             return;
         }
@@ -927,7 +910,6 @@ impl TermState {
         let len = buffer.len();
         // This is similar to how the kernel handles ONLCR for ttys
         let mut i = 0;
-        // TODO: check if this is correct
         while i < len {
             let c = buffer[i];
 
@@ -1546,8 +1528,6 @@ impl TermState {
         let size = self.col - src;
         let line = &mut self.line[self.c.y];
 
-        // TODO: check if this is correct
-        // memmove(&line[dst], &line[src], size * sizeof(Glyph));
         line.copy_within(src..src + size, dst);
         self.tclearregion(self.col - n, self.c.y, self.col - 1, self.c.y);
     }

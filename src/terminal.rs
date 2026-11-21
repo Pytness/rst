@@ -43,7 +43,7 @@ pub struct Term {
     pub csiescseq: CSIEscape,
     esc: EscapeState,
     pub win: TermWindow,
-    // HACK: NEED TO REMOVE THIS ASAP
+    // HACK: lets Term trigger a redraw until the back-pointers are gone
     pub draw: Option<Box<dyn FnMut()>>,
 }
 
@@ -226,8 +226,6 @@ impl Term {
                     }
                 }
             } else if self.state.mode.contains(TermMode::Utf8) {
-                // FIXME: assumes all chars are properly encoded
-
                 let u_opt = utf8decode(&buffer[i..buflen]);
 
                 if let Some((u_decoded, decoded_len)) = u_opt {
@@ -363,12 +361,8 @@ impl Term {
             self.tprinter(&utfbuf[..len]);
         }
 
-        /*
-         * STR sequence must be checked before anything else
-         * because it uses all following characters until it
-         * receives a ESC, a SUB, a ST or any other C1 control
-         * character.
-         */
+        // A STR sequence takes every char until ESC, SUB, ST or another C1
+        // control, so it is checked first.
         if self.esc.contains(EscapeState::ESC_STR) {
             'pre_check_control_code: {
                 let is_control = match u as u8 {
@@ -423,7 +417,7 @@ impl Term {
 
         // check_control_code:
         if control {
-            /* in UTF-8 mode ignore handling C1 control characters */
+            // C1 controls are plain characters in UTF-8 mode
             if self.state.mode.contains(TermMode::Utf8) && is_control_c1(u) {
                 return;
             }
@@ -481,12 +475,8 @@ impl Term {
                 if !self.eschandle(u) {
                     return;
                 }
-                /* sequence already finished */
             }
             self.esc = EscapeState::empty();
-            /*
-             * All characters which form part of a sequence are not printed
-             */
             return;
         }
 
@@ -722,8 +712,8 @@ impl Term {
         }
     }
 
-    /// Returns true w hen the sequence is finished and it hasn't to read
-    /// more characters for this sequence, otherwise false
+    /// Returns true when the sequence is finished, false when it needs more
+    /// characters.
     fn eschandle(&mut self, u: char) -> bool {
         match u {
             // CSI -- Control Sequence Introducer: ESC [
@@ -861,7 +851,7 @@ impl Term {
         self.csiescseq.reset();
     }
 
-    // TODO: implement this
+    // TODO: decode sixel data
     fn dcshandle(&mut self) {
         // BSU/ESU are handled by strhandle once the string terminates
         if matches!(&self.csiescseq.buf[..self.csiescseq.len], b"=1s" | b"=2s") {
@@ -946,11 +936,8 @@ impl Term {
 
             match ret {
                 0 => {
-                    // EOF: the child hung up. Same reasoning as
-                    // CHILD_EXIT_CODE's doc comment - don't call
-                    // exit()/_exit() here on the main thread mid-frame; let
-                    // the event loop unwind normally so App's GL/EGL Drop
-                    // runs before the process actually exits.
+                    // EOF: the child hung up. Exit through the event loop so
+                    // GL/EGL teardown runs first.
                     set_child_exit_code(0);
                     return 0;
                 }
@@ -972,12 +959,8 @@ impl Term {
                         let buflen_before_processing = BUF_WRITTEN;
                         written += self.twrite(&BUF[written..BUF_WRITTEN], false);
 
-                        // If buflen changed during the call to twrite, there is
-                        // new data, and we need to keep processing, otherwise
-                        // we can exit. This will not loop forever because the
-                        // buffer is limited, and we don't clean it in this
-                        // loop, so at some point ttywrite will have to drop
-                        // some data.
+                        // A nested ttyread (via a reply in twrite) may have
+                        // appended data. Bounded because BUF is never drained here.
                         if buflen_before_processing == BUF_WRITTEN {
                             break;
                         }
@@ -1031,7 +1014,6 @@ impl Term {
         // TODO: xsettitle(NULL);
     }
 
-    // TODO:
     pub fn xsetmode(&mut self, set: bool, flags: WinMode) {
         let mode = self.win.mode;
 
@@ -1042,8 +1024,9 @@ impl Term {
         }
     }
 
-    // TODO:
+    // TODO: reload colors on RIS
     fn xloadcols(&self) {}
+
     fn redraw(&mut self) {
         self.state.tfulldirt();
         if let Some(draw) = self.draw.as_mut() {
@@ -1068,18 +1051,9 @@ impl Term {
     }
 }
 
-/// Set by the SIGCHLD-watcher thread once the tracked child has exited, to
-/// the process exit code the main thread should shut down with. `None` means
-/// "child still running".
-///
-/// The watcher thread must NOT call `std::process::exit`/`_exit` itself:
-/// that races the main thread's normal GL/EGL teardown (dropping `App` at
-/// the end of `main`) and the two concurrent driver teardowns can segfault
-/// inside the NVIDIA driver (observed via coredump: one thread inside
-/// `process::exit`'s atexit handlers, the other inside `drop_in_place::<App>`,
-/// both deep in `libnvidia-eglcore.so` at the same time). Only the main
-/// thread may tear down the GL context, so it alone is allowed to exit the
-/// process; this flag is how the watcher thread asks it to.
+/// Exit code for the main thread, set by the SIGCHLD watcher; `None` while
+/// the child runs. The watcher must not exit itself: that races the main
+/// thread's GL/EGL teardown and can crash inside the GPU driver.
 static CHILD_EXIT_CODE: std::sync::Mutex<Option<i32>> = std::sync::Mutex::new(None);
 
 pub fn child_exit_code() -> Option<i32> {
@@ -1090,10 +1064,8 @@ fn set_child_exit_code(code: i32) {
     *CHILD_EXIT_CODE.lock().unwrap_or_else(|e| e.into_inner()) = Some(code);
 }
 
-/// Reaps the child shell in the background and mirrors st's `sigchld()`:
-/// terminate with the child's exit status (or the signal that killed it)
-/// once the tracked `pid` shows up in a `waitpid`, so a dead shell doesn't
-/// leave the terminal running against a closed pty.
+/// Reaps the child shell in the background and records its exit status, so
+/// the terminal does not keep running against a closed pty.
 fn install_sigchld_handler() {
     let mut signals = Signals::new([SIGCHLD]).expect("failed to register SIGCHLD handler");
 

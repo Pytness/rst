@@ -180,8 +180,6 @@ impl<'a> TextRenderer<'a> {
             descender,
         };
 
-        // Explicit unsafe block required by Rust 2024: unsafe fn bodies no longer
-        // implicitly permit unsafe calls without an unsafe{} block.
         let program = unsafe { include_shader!(gl, "font") };
 
         let (vao, vbo) = unsafe {
@@ -484,14 +482,6 @@ impl<'a> TextRenderer<'a> {
     ) {
         let mut advance_x = 0;
 
-        // println!(
-        //     "Drawing background for row {}, col {}: term_glyphs={}, widths={:?}",
-        //     row,
-        //     col,
-        //     term_glyphs.len(),
-        //     widths
-        // );
-        //
         for (term_g, cell_width) in term_glyphs.iter().zip(widths.iter()) {
             let cell_width = *cell_width;
 
@@ -600,7 +590,6 @@ impl<'a> TextRenderer<'a> {
                     continue;
                 };
 
-                // Scale top
                 if is_color {
                     top = (top as f32 / scale) as i32;
                 }
@@ -612,7 +601,7 @@ impl<'a> TextRenderer<'a> {
                 let h = height as f32;
 
                 let x = pen_x + x_offset + left as f32;
-                let y = baseline_y - y_offset - top as f32 + self.font_size_px.descender; // Adjust for descender
+                let y = baseline_y - y_offset - top as f32 + self.font_size_px.descender;
 
                 let fg_color = [
                     term_g.fg_color.red as f32 / 255.0,
@@ -645,14 +634,8 @@ impl<'a> TextRenderer<'a> {
                         0.0
                     };
 
-                    // Transform vertex_uvs to match terminal cell height and width
+                    // Color fonts are fixed-size bitmaps: scale them to the cell.
                     if is_color {
-                        // vertex_uvs = vertex_uvs.map(|(x, y)| {
-                        //     let x = x * scale;
-                        //     let y = y * scale;
-                        //     (x, y)
-                        // });
-
                         vertex_positions = vertex_positions.map(|(x, y)| {
                             let x = x / scale;
                             let y = y / scale;

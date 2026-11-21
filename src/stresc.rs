@@ -80,7 +80,7 @@ impl StrEscape {
         state: &mut TermState,
         colors: &mut ColorRegistry,
 
-        // FIX: DONT USE POINTERS!
+        // TODO: drop the raw pointer with the Term back-pointers
         term_ptr: *mut Term,
     ) {
         esc.remove(EscapeState::ESC_STR_END | EscapeState::ESC_STR);
@@ -96,25 +96,21 @@ impl StrEscape {
                 // OSC 0 ; Pt -- Set icon name and window title to Pt
                 Some(0) => {
                     if narg > 1 {
-                        // TODO:
-                        // xsettitle(self.args[1]);
-                        // xseticontitle(self.args[1]);
+                        // TODO: set the window title and icon name
                     }
                     return;
                 }
                 // OSC 1 ; Pt -- Set icon name to Pt
                 Some(1) => {
                     if narg > 1 {
-                        // TODO:
-                        // xseticontitle(self.args[1]);
+                        // TODO: set the icon name
                     }
                     return;
                 }
                 // OSC 2 ; Pt -- Set window title to Pt
                 Some(2) => {
                     if narg > 1 {
-                        // TODO:
-                        // xsettitle(self.args[1]);
+                        // TODO: set the window title
                     }
                     return;
                 }
@@ -201,7 +197,7 @@ impl StrEscape {
 
                         eprintln!("erresc: invalid color j={:?}, p={:?}", j, p_str);
                     } else {
-                        // TODO: if defaulbg color is changed, borders are dirty
+                        // TODO: a changed default bg also dirties the borders
                         state.tfulldirt();
                     }
 
@@ -215,8 +211,7 @@ impl StrEscape {
 
             // Set title (screen/tmux): ESC k Pt ST
             b'k' => {
-                // TODO
-                // xsettitle(strescseq.args[0]);
+                // TODO: set the window title
                 return;
             }
 
@@ -261,9 +256,7 @@ impl StrEscape {
 
     pub fn parse(&mut self) {
         self.narg = 0;
-        // buf holds exactly `len` bytes (no reserved slot for a
-        // terminator), so grow it by one before writing the sentinel
-        // instead of indexing one past the end.
+        // room for the NUL sentinel after the last arg
         self.buf.resize(self.len + 1, 0);
         let mut p = self.buf.as_mut_ptr();
 
@@ -272,7 +265,7 @@ impl StrEscape {
                 return;
             }
 
-            // preserve semicolon in window titles, icon names and OSC 7 sequences
+            // preserve semicolons in window titles and icon names
             if self.type_ == b']' && (self.buf[0] <= b'2') && self.buf[1] == b';' {
                 self.args[self.narg] = p;
                 self.args[self.narg + 1] = p.add(2);
@@ -383,7 +376,6 @@ impl StrEscape {
 
         let n = cursor.position() as usize;
 
-        // TODO: check n < 0?
         if err.is_err() {
             eprintln!(
                 "error: snprintf failed while printing {} response",
@@ -458,9 +450,7 @@ mod tests {
 
     #[test]
     fn parse_osc_title_preserves_semicolons_in_remainder() {
-        // OSC sequences with a first arg starting with '0', '1' or '2' (window/icon
-        // title, OSC 7, ...) keep the remainder of the payload intact, including any
-        // embedded ';', instead of splitting it into further args.
+        // OSC 0, 1 and 2 (titles) keep ';' in the text.
         let mut s = seq(b']', b"0;my;title;here");
         s.parse();
         assert_eq!(s.narg, 2);
@@ -522,11 +512,7 @@ mod tests {
 
     #[test]
     fn handle_osc4_color_set_query_does_not_crash() {
-        // Regression: `par == 4`/`par == 104` (previously `self.type_ == 4`,
-        // which could never be true here) gates whether `p` is read from
-        // self.args[2]. Getting that wrong left `p` null unconditionally,
-        // and the unconditional `CStr::from_ptr(p)` a few lines down
-        // segfaulted on every OSC 4 / OSC 104 sequence.
+        // OSC 4 must read its color spec from args[2], not a null pointer.
         let mut s = seq(b']', b"4;1;red");
         let mut esc = EscapeState::ESC_STR | EscapeState::ESC_STR_END;
         let mut state = TermState::default();
@@ -540,10 +526,7 @@ mod tests {
 
     #[test]
     fn handle_with_parsed_args_does_not_double_free() {
-        // Regression test: handle() used to take ownership of self.args[0]
-        // (a pointer into self.buf's own allocation) via CString::from_raw,
-        // so dropping it freed memory self.buf still owned -- a double free
-        // whenever narg > 0 (i.e. essentially any real OSC/DCS/PM sequence).
+        // args point into buf; handle() must not free them.
         let mut s = seq(b']', b"0;window title");
         let mut esc = EscapeState::ESC_STR | EscapeState::ESC_STR_END;
         let mut state = TermState::default();

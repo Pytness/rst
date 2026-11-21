@@ -159,9 +159,7 @@ impl FontFace {
             .new_memory_face2(bytes.clone(), 0)
             .expect("failed to load freetype face");
 
-        // HACK: `bytes` is an `Rc<[u8]>`, which guarantees that the underlying
-        // buffer will not be freed until all clones of the `Rc` are dropped.
-        // `rustybuzz::Face` requires a `'static` lifetime for its input slice
+        // HACK: rustybuzz wants 'static; the Rc kept in `_bytes` keeps the buffer alive.
         let static_bytes: &'static [u8] = unsafe { std::mem::transmute(&*bytes) };
         let rb_face = RbFace::from_slice(static_bytes, 0).expect("failed to load rustybuzz face");
 
@@ -182,7 +180,6 @@ impl FontFace {
 /// oblique shear substituted for a missing italic face), defaulting to identity.
 fn pattern_matrix(pattern: &Pattern) -> FcMatrix {
     let mut matrix: *mut FcMatrix = std::ptr::null_mut();
-    // fn FcPatternGetMatrix( *mut FcPattern, *const c_char, c_int, *mut *mut FcMatrix) -> FcResult,
     unsafe {
         (LIB.FcPatternGetMatrix)(
             pattern.as_ptr() as *mut FcPattern,

@@ -1,6 +1,6 @@
 use super::data::{BDB, BOXDATA, BRL};
 
-// TODO: either make this configurable or remove it after copy boxdraw.c.
+// TODO: make these configurable, as in st's config.h
 const BOXDRAW: bool = true;
 const BOXDRAW_BOLD: bool = true;
 const BOXDRAW_BRAILLE: bool = true;

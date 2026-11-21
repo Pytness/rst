@@ -68,7 +68,7 @@ pub fn tdefcolor(attr: &[u16], npar: &mut usize) -> Option<u32> {
                 }
             }
 
-            0 | // Implemented defined (only foreground)
+            0 | // Implementation defined (only foreground)
             1 | // TODO: transparent
             3 | // direct color in CMY space
             4 | // direct color in CMYK space

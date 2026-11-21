@@ -22,30 +22,6 @@ pub const MAXLATENCY: u32 = 33;
  */
 pub const SU_TIMEOUT: u64 = 200;
 
-/*
- * Internal mouse shortcuts.
- * Beware that overloading Button1 will disable the selection.
- */
-// static MouseShortcut mshortcuts[] = {
-//         /* mask                 button   function        argument       release */
-//         {TERMMOD, Button3, previewimage, {.s = "feh"}}, {TERMMOD, Button2, showimageinfo, {}, 1},
-//         {XK_ANY_MOD, Button2, selpaste, {.i = 0}, 1},   {ShiftMask, Button4, ttysend, {.s = "\033[5;2~"}},
-//         {XK_ANY_MOD, Button4, ttysend, {.s = "\031"}},  {ShiftMask, Button5, ttysend, {.s = "\033[6;2~"}},
-//         {XK_ANY_MOD, Button5, ttysend, {.s = "\005"}},
-// };
-//
-// static Shortcut shortcuts[] = {
-//         /* mask                 keysym          function        argument */
-//         {XK_ANY_MOD, XK_Break, sendbreak, {.i = 0}},  {ControlMask, XK_Print, toggleprinter, {.i = 0}},
-//         {ShiftMask, XK_Print, printscreen, {.i = 0}}, {XK_ANY_MOD, XK_Print, printsel, {.i = 0}},
-//         {TERMMOD, XK_plus, zoom, {.f = +1}},          {TERMMOD, XK_underscore, zoom, {.f = -1}},
-//         {TERMMOD, XK_Home, zoomreset, {.f = 0}},      {TERMMOD, XK_C, clipcopy, {.i = 0}},
-//         {TERMMOD, XK_V, clippaste, {.i = 0}},         {TERMMOD, XK_Y, selpaste, {.i = 0}},
-//         {ShiftMask, XK_Insert, selpaste, {.i = 0}},   {TERMMOD, XK_Num_Lock, numlock, {.i = 0}},
-//         {TERMMOD, XK_F1, togglegrdebug, {.i = 0}},    {TERMMOD, XK_F6, dumpgrstate, {.i = 0}},
-//         {TERMMOD, XK_F7, unloadimages, {.i = 0}},     {TERMMOD, XK_F8, toggleimages, {.i = 0}},
-// };
-
 macro_rules! s {
     ($modifiers:expr, $key:expr, $callback:expr) => {
         Shortcut {
@@ -77,6 +53,17 @@ pub fn zoom_reset(app: &mut App) {
     app.zoom_reset();
 }
 
+/*
+ * Internal mouse shortcuts.
+ * Beware that overloading Button1 will disable the selection.
+ */
+// static MouseShortcut mshortcuts[] = {
+//         /* mask                 button   function        argument       release */
+//         {TERMMOD, Button3, previewimage, {.s = "feh"}}, {TERMMOD, Button2, showimageinfo, {}, 1},
+//         {XK_ANY_MOD, Button2, selpaste, {.i = 0}, 1},   {ShiftMask, Button4, ttysend, {.s = "\033[5;2~"}},
+//         {XK_ANY_MOD, Button4, ttysend, {.s = "\031"}},  {ShiftMask, Button5, ttysend, {.s = "\033[6;2~"}},
+//         {XK_ANY_MOD, Button5, ttysend, {.s = "\005"}},
+// };
 pub const MSHORTCUTS: Vec<MouseShortcut> = vec![];
 
 #[rustfmt::skip]

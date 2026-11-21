@@ -35,14 +35,14 @@ bitflags! {
 #[rustfmt::skip]
 #[derive(Default, Debug, Copy, Clone, PartialEq, Eq)]
 pub enum CursorStyle {
-    BlinkingBlock =        0, // blinking block
+    BlinkingBlock =        0,
     #[default]
-    BlinkingBlockDefault = 1, // blinking block (default)
-    SteadyBlock          = 2, // steady block ("█")
-    BlinkingUnderline    = 3, // blinking underline
-    SteadyUnderline      = 4, // steady underline ("_")
-    BlinkingBar          = 5, // blinking bar
-    SteadyBar            = 6, // steady bar ("|")
+    BlinkingBlockDefault = 1,
+    SteadyBlock          = 2,
+    BlinkingUnderline    = 3,
+    SteadyUnderline      = 4,
+    BlinkingBar          = 5,
+    SteadyBar            = 6,
 }
 
 impl CursorStyle {

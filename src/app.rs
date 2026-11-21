@@ -154,7 +154,7 @@ impl<'a> App<'a> {
             return;
         };
 
-        // hightlight URLs when control held
+        // TODO: highlight URLs while Ctrl is held
         if code == KeyCode::ControlLeft {
             match event.state {
                 ElementState::Pressed => {
@@ -449,13 +449,8 @@ impl<'a> App<'a> {
             .mode
             .contains(GlyphAttribute::ATTR_WDUMMY)
         {
-            // A dummy cell should never legitimately land in column 0 (it's
-            // always the second half of a wide char placed at column >= 1),
-            // but `ocx` comes from a previous frame's cursor position and
-            // isn't guaranteed to satisfy that after edits that shift row
-            // content (insert/delete-char, resize). A bare `-= 1` here
-            // underflows `usize` and the wrapped value then blows up as an
-            // out-of-bounds index a few lines down - saturate instead.
+            // `ocx` is from the previous frame; after insert/delete or a
+            // resize the dummy cell can be in column 0.
             self.term.state.ocx = self.term.state.ocx.saturating_sub(1);
         }
 
@@ -525,7 +520,7 @@ impl<'a> App<'a> {
         line: &mut [Glyph],
         len: usize,
     ) {
-        // CONSTANTLY HAVING TO FIGHT THE BORROW CHECKER
+        // Raw read so `self` stays free for the &mut calls below.
         let win = unsafe { &*&raw const self.term.win };
 
         let drawcol: Color;
@@ -535,9 +530,7 @@ impl<'a> App<'a> {
             line[ox].mode.toggle(GlyphAttribute::ATTR_REVERSE);
         }
 
-        // Redraw the line where cursor was previously.
-        // It will restore the ligatures broken by the cursor.
-
+        // Redraw the old cursor line to restore ligatures the cursor broke.
         self.xdrawline(line, 0, oy, len);
 
         if win.mode.contains(WinMode::Hide) {
@@ -638,13 +631,9 @@ impl<'a> App<'a> {
         }
     }
 
-    fn xfinishdraw(&self) {
-        // TODO:
-    }
+    fn xfinishdraw(&self) {}
 
-    fn xximspot(&self, _ocx: usize, _ocy: usize) {
-        // TODO:
-    }
+    fn xximspot(&self, _ocx: usize, _ocy: usize) {}
 
     fn xdrawline(&mut self, line: &[Glyph], x1: usize, y1: usize, x2: usize) {
         let _i = 0;
@@ -748,13 +737,9 @@ impl<'a> App<'a> {
             .collect()
     }
 
-    fn xstartimagedraw(&self, _dirty: &[bool], _row: usize) {
-        // todo!()
-    }
+    fn xstartimagedraw(&self, _dirty: &[bool], _row: usize) {}
 
-    fn xfinishimagedraw(&self) {
-        // todo!()
-    }
+    fn xfinishimagedraw(&self) {}
 
     /// Arranges for `new_events` to run again after `timeout`, clamping
     /// no deadline to `MINLATENCY` since we must keep polling the tty fd
@@ -850,8 +835,6 @@ impl<'a> ApplicationHandler for App<'a> {
 
         self.term.draw = Some(draw);
 
-        // make draw static
-
         let gl_window = self.gl_handler.get_or_create_gl_window(event_loop);
 
         if gl_window.is_none() {
@@ -907,8 +890,7 @@ impl<'a> ApplicationHandler for App<'a> {
 
         // FontRegistry must outlive TextRenderer
         self.text_renderer.get_or_insert_with(|| unsafe {
-            // This is safe because the font registry is owned by the App struct
-            // and will not be dropped while the TextRenderer is still in use.
+            // Sound only while App owns both and drops TextRenderer first.
             let font_registry: &'a FontRegistry = &*(&self.font_registry as *const _);
 
             let width = self.term.state.pixw as u32;
@@ -949,22 +931,12 @@ impl<'a> ApplicationHandler for App<'a> {
 
     fn new_events(&mut self, event_loop: &ActiveEventLoop, _cause: winit::event::StartCause) {
         if crate::terminal::child_exit_code().is_some() {
-            // The SIGCHLD watcher thread noticed the shell died; ask winit to
-            // stop the loop on the main thread instead of calling
-            // process::exit from that background thread (see CHILD_EXIT_CODE
-            // doc comment for why: it segfaults in the GPU driver otherwise).
+            // The shell died: exit on the main thread, see CHILD_EXIT_CODE.
             event_loop.exit();
             return;
         }
 
-        /*
-         * C:
-         * if (XPending(xw.dpy) || ttyread_pending()) {
-         *     timeout = 0; /* existing events might not set xfd */
-         * }
-         *
-         * This is not needed in winit because this fucntion is called whenever there are new events
-         */
+        // st checks XPending here; winit already calls this on every event.
         self.loop_timeout = Some(Duration::ZERO);
 
         // TODO:
@@ -973,11 +945,8 @@ impl<'a> ApplicationHandler for App<'a> {
         // 	timeout = timeout < 0 ? graphics_next_redraw_delay : MIN(timeout, graphics_next_redraw_delay);
         // }
 
-        // Unlike st, winit owns the X/Wayland connection itself; there's no
-        // xfd to add to this select, so (unlike st) we can never block here
-        // indefinitely or we'd freeze resize/keyboard handling until the next
-        // tty byte. Bound the wait the same way an idle st would eventually
-        // wake up on XPending().
+        // winit owns the display connection, so there is no xfd to select
+        // on; blocking here would freeze window input until the next tty byte.
 
         let seltv = {
             let timeout = self.loop_timeout.unwrap_or(Duration::ZERO);
@@ -1089,8 +1058,7 @@ impl<'a> ApplicationHandler for App<'a> {
             }
         }
 
-        // HACK: quick and dirty way to avoid constantly drawing.
-        // needs to be fixed properly, but for now it works.
+        // HACK: skip drawing when nothing changed; needs a proper dirty check
         if self.drawing {
             let draw_start = Instant::now();
             self.draw();

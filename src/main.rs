@@ -33,8 +33,6 @@ fn main() {
 
     let term = Term::new(cols, rows);
 
-    // xinit
-
     let event_loop = EventLoop::new().expect("failed to create winit event loop");
 
     let template = ConfigTemplateBuilder::new()
@@ -45,15 +43,8 @@ fn main() {
 
     let mut app = App::new(term, template, display_builder);
 
-    // `term` moves (twice: into App::new, then into the App struct's `term`
-    // field) before this point, so its final, stable address is only known
-    // once it's a field of `app`, which itself never moves again (only
-    // borrowed) for the rest of `main`. Setting this pointer any earlier
-    // (e.g. on the pre-move `term` local) leaves it dangling at a stack slot
-    // that gets reused by later locals, corrupting memory the first time
-    // something dereferences it (e.g. the OSC 10/11/12 color-query handling
-    // in stresc.rs, which nvim exercises on startup) — this was a real,
-    // intermittent crash.
+    // Set only once `term` lives inside `app`, which never moves again;
+    // any earlier address would dangle.
     app.term.state._term_ptr = &mut app.term as *mut Term;
 
     match event_loop.run_app(&mut app) {
@@ -61,8 +52,8 @@ fn main() {
         Err(e) => eprintln!("Application error: {e}"),
     };
 
-    // Drop GL/EGL resources here, on the main thread, before possibly
-    // calling process::exit below (which skips destructors) or returning.
+    // process::exit below skips destructors, and GL/EGL must be torn down
+    // on the main thread.
     drop(app);
 
     if let Some(code) = terminal::child_exit_code()

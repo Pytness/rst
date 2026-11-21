@@ -10,7 +10,7 @@ use winit::raw_window_handle::HasWindowHandle;
 use winit::window::{Window, WindowAttributes};
 
 pub enum GlDisplayCreationState {
-    /// The display was not build yet.
+    /// The display was not built yet.
     Builder(Box<DisplayBuilder>),
     /// The display was already created for the application.
     Init,
@@ -70,7 +70,6 @@ impl GlHandler {
                 match glutin_winit::finalize_window(event_loop, window_attributes(), &gl_config) {
                     Ok(window) => Some((window, gl_config)),
                     Err(_) => {
-                        // self.exit_state = Err(err.into());
                         event_loop.exit();
                         None
                     }
@@ -104,17 +103,14 @@ pub fn gl_config_picker(configs: Box<dyn Iterator<Item = GlutinConfig> + '_>) ->
 fn create_gl_context(window: &Window, gl_config: &GlutinConfig) -> NotCurrentContext {
     let raw_window_handle = window.window_handle().ok().map(|wh| wh.as_raw());
 
-    // The context creation part.
     let context_attributes = ContextAttributesBuilder::new().build(raw_window_handle);
 
-    // Since glutin by default tries to create OpenGL core context, which may not be
-    // present we should try gles.
+    // glutin defaults to an OpenGL core context, which may not exist.
     let fallback_context_attributes = ContextAttributesBuilder::new()
         .with_context_api(ContextApi::Gles(None))
         .build(raw_window_handle);
 
-    // There are also some old devices that support neither modern OpenGL nor GLES.
-    // To support these we can try and create a 2.1 context.
+    // For old devices with neither modern OpenGL nor GLES.
     let legacy_context_attributes = ContextAttributesBuilder::new()
         .with_context_api(ContextApi::OpenGl(Some(Version::new(2, 1))))
         .build(raw_window_handle);

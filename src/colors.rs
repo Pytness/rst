@@ -142,12 +142,6 @@ impl ColorRegistry {
             }
         }
 
-        // TODO: check if this is needed. Maybe opengl makes this obsolete
-
-        // dc.col[defaultbg].color.alpha = (unsigned short)(0xffff * alpha);
-        // dc.col[defaultbg].pixel &= 0x00FFFFFF;
-        // dc.col[defaultbg].pixel |= (unsigned char)(0xff * alpha) << 24;
-
         self.loaded = true;
     }
 
@@ -155,22 +149,17 @@ impl ColorRegistry {
         let name = name;
         let mut color = Color::default();
 
-        // if let Some(name) = name {
-        //     todo!("Implement color name parsing for '{}'", name);
-        // }
-
         const XTERM_SIZE: usize = 6 * 6 * 6 + 16;
 
         if name.is_none() {
             if matches!(i, 16..=255) {
-                // 256 color
                 if i < XTERM_SIZE as usize {
                     // same colors as xterm
                     color.red = (((i - 16) / 36) % 6) as u8;
                     color.green = (((i - 16) / 6) % 6) as u8;
                     color.blue = (((i - 16) / 1) % 6) as u8;
                 } else {
-                    // TODO: un-magic this
+                    // grayscale ramp
                     color.red = (i - XTERM_SIZE) as u8;
                     color.green = color.red;
                     color.blue = color.red;
@@ -178,8 +167,6 @@ impl ColorRegistry {
 
                 return Some(color);
             } else {
-                // TODO: parse the color from `name`
-                // c code: name = colorname[i];
                 color = Color::from_true_color(COLORS[i]);
             }
         }
@@ -202,11 +189,7 @@ impl ColorRegistry {
             self.colors[i] = color;
 
             if i == DEFAULTBG as usize {
-                // NOTE: this originaly was multiplied by `alpha`, a configurable constant
-                // TODO: check if this is needed. Maybe opengl makes this obsolete
-                // dc.col[defaultbg].color.alpha = (unsigned short)(0xffff * alpha);
-                // dc.col[defaultbg].pixel &= 0x00FFFFFF;
-                // dc.col[defaultbg].pixel |= (unsigned char)(0xff * alpha) << 24;
+                // TODO: st applies the background alpha here; check if OpenGL needs it
             }
         } else {
             return false;

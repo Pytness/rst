@@ -297,15 +297,11 @@ impl CSIEscape {
                         let term = unsafe {&mut *state._term_ptr};
 
                         let mut buffer = Vec::new();
+                        // read, reset and read-max all report the fixed value
                         if pi == 1 && pa_is_valid {
-                            // number of sixel color registers
-                            // (read, reset and read the maximum value give the same response)
                             write!(buffer, "\x1b[?1;0;{}S", DECSIXEL_PALETTE_MAX).expect("writing to a Vec cannot fail");
                             term.ttywrite(&buffer, true);
                         } else if pi == 2 && pa_is_valid {
-                            // sixel graphics geometry (in pixels)
-                            // (read, reset and read the maximum value give the same response)
-
                             let width = (state.col * win.cw as usize).min(DECSIXEL_WIDTH_MAX);
                             let height = (state.row * win.ch as usize).min(DECSIXEL_HEIGHT_MAX);
 
@@ -313,8 +309,7 @@ impl CSIEscape {
 
                             term.ttywrite(&buffer, true);
                         } else {
-                            // the number of color registers and sixel geometry can't be changed
-                            // failure
+                            // both values are fixed, so setting them fails
                             write!(buffer, "\x1b[?{};3;0S", pi).expect("writing to a Vec cannot fail");
 
                             state.ttywrite_pty(&buffer);
@@ -456,11 +451,8 @@ impl CSIEscape {
                     // - Ps = 3: blinking underline. Ps = 4: steady underline.
                     // - Ps = 5: blinking bar. Ps = 6: steady bar.
                     b'q' => {
-                        // TODO: implement this
+                        // TODO: report unknown styles
                         win.set_cursor(self.arg[0]);
-                        // if r != 0 {
-                        //     unknown();
-                        // }
                     }
                     _ => unknown(),
                 }

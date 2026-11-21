@@ -178,14 +178,3 @@ impl Decoration {
         self.0 = (self.0 & !(0x7 << 25)) | ((style as u32 & 0x7) << 25);
     }
 }
-
-// Accessors to decoration properties stored in `decor`.
-// The 25-th bit is used to indicate if it's a 24-bit color.
-// static inline uint32_t tgetdecorcolor(Glyph *g) { return g->decor & 0x1ffffff; }
-// static inline uint32_t tgetdecorstyle(Glyph *g) { return (g->decor >> 25) & 0x7; }
-// static inline void tsetdecorcolor(Glyph *g, uint32_t color) {
-// 	g->decor = (g->decor & ~0x1ffffff) | (color & 0x1ffffff);
-// }
-// static inline void tsetdecorstyle(Glyph *g, uint32_t style) {
-// 	g->decor = (g->decor & ~(0x7 << 25)) | ((style & 0x7) << 25);
-// }
