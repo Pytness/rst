@@ -866,9 +866,7 @@ impl TermState {
             return y_inside && x_inside;
         }
 
-        return y_inside
-            && (y != sel.nb.y || x >= sel.nb.x)
-            && (y != sel.ne.y || x <= sel.ne.x);
+        return y_inside && (y != sel.nb.y || x >= sel.nb.x) && (y != sel.ne.y || x <= sel.ne.x);
     }
 
     pub fn tdeleteimages(&self) {
@@ -907,24 +905,18 @@ impl TermState {
             return;
         }
 
-        let len = buffer.len();
-        // This is similar to how the kernel handles ONLCR for ttys
-        let mut i = 0;
-        while i < len {
-            let c = buffer[i];
+        let mut s = buffer;
 
-            if c == b'\r' {
-                i += 1;
-                // self.ttwriteraw(&"\r\n", 2);
+        while !s.is_empty() {
+            if let Some(pos) = s.iter().position(|&b| b == b'\r') {
+                if pos > 0 {
+                    self.ttywriteraw_pty(&s[..pos]);
+                }
+                self.ttywriteraw_pty(b"\r\n");
+                s = &s[pos + 1..];
             } else {
-                let next = buffer[i..]
-                    .iter()
-                    .position(|&x| x == b'\r')
-                    .unwrap_or(len - i)
-                    + i;
-
-                self.ttywriteraw_pty(&buffer[i..next]);
-                i = next;
+                self.ttywriteraw_pty(s);
+                break;
             }
         }
     }

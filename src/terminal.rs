@@ -164,33 +164,7 @@ impl Term {
             self.twrite(&buffer, true);
         }
 
-        if !self.state.mode.contains(TermMode::Crlf) {
-            self.ttywriteraw_pty(buffer);
-            return;
-        }
-
-        let mut n = buffer.len() as isize;
-        let mut start = 0;
-        let mut next = 0;
-
-        /* This is similar to how the kernel handles ONLCR for ttys */
-        while n > 0 {
-            if buffer[start] == b'\r' {
-                next += 1;
-                self.ttywriteraw_pty(b"\r\n");
-            } else {
-                next = buffer
-                    .iter()
-                    .skip(start)
-                    .position(|&b| b == b'\r')
-                    .unwrap_or(n as usize);
-
-                self.ttywriteraw_pty(&buffer[start..next]);
-            }
-
-            n -= next as isize - start as isize;
-            start = next;
-        }
+        self.state.ttywrite_pty(buffer);
     }
 
     fn twrite(&mut self, buffer: &[u8], show_ctrl: bool) -> usize {
@@ -1186,4 +1160,21 @@ fn xwrite(fd: i32, buffer: &[u8]) -> std::io::Result<usize> {
     }
 
     Ok(written)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ttywrite_crlf_terminates() {
+        let mut term = Term::default();
+        // ttywrite_pty writes through the back-pointer
+        term.state._term_ptr = &mut term as *mut Term;
+        term.state.mode.insert(TermMode::Crlf);
+
+        for input in [&b"a\rb"[..], b"\rab", b"ab\r\r", b"a\r", b"\r", b"ba", b""] {
+            term.ttywrite(input, false);
+        }
+    }
 }
