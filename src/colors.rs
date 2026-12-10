@@ -166,12 +166,13 @@ impl ColorRegistry {
                 // 256 color
                 if i < XTERM_SIZE as usize {
                     // same colors as xterm
-                    color.red = (((i - 16) / 36) % 6) as u8;
-                    color.green = (((i - 16) / 6) % 6) as u8;
-                    color.blue = (((i - 16) / 1) % 6) as u8;
+                    // st's sixd_to_16bit, scaled to 8 bits
+                    let sixd = |x: usize| if x == 0 { 0 } else { (0x37 + 0x28 * x) as u8 };
+                    color.red = sixd(((i - 16) / 36) % 6);
+                    color.green = sixd(((i - 16) / 6) % 6);
+                    color.blue = sixd((i - 16) % 6);
                 } else {
-                    // TODO: un-magic this
-                    color.red = (i - XTERM_SIZE) as u8;
+                    color.red = (0x08 + 0x0a * (i - XTERM_SIZE)) as u8;
                     color.green = color.red;
                     color.blue = color.red;
                 }
